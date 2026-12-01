@@ -32,6 +32,12 @@ def test__smiles_includes_stereochemistry() -> None:
     assert smiles == "C/C=C/C"
 
 
+@pytest.mark.parametrize("smiles", ["[H]", "[H+]", "[H-]", "[H][H]", "[H].[H][H]"])
+def test__smiles_keeps_hydrogens_of_all_hydrogen_species(smiles: str) -> None:
+    """Test that a species made only of hydrogen doesn't get an empty SMILES."""
+    assert autogeom.smiles(autogeom.from_smiles(smiles)) == smiles
+
+
 @pytest.mark.parametrize(
     ("from_string", "value"),
     [(autogeom.from_smiles, "C1CC"), (autogeom.from_inchi, "not an inchi")],

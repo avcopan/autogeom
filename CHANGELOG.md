@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Fixed
+- `smiles` returned an empty string for a species made only of hydrogen (H, H+, H2, …); it now keeps those hydrogens, e.g. `[H][H]`. Other SMILES are unchanged.
 
 ## [0.0.5] - 2026-11-24
 ### Fixed
