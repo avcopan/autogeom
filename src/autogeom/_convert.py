@@ -128,7 +128,7 @@ def smiles(geo: Geometry) -> str:
     """Generate the canonical SMILES string of a geometry with RDKit.
 
     Stereochemistry perceived from the 3D coordinates is included, and hydrogens
-    are implicit.
+    are implicit, except in a species made only of hydrogen (e.g. ``[H][H]``).
 
     Args:
         geo: Geometry.
@@ -149,7 +149,11 @@ def smiles(geo: Geometry) -> str:
 
     %seealso from_smiles, inchi
     """
-    return Chem.MolToSmiles(Chem.RemoveAllHs(rdkit_mol(geo)))
+    mol = rdkit_mol(geo)
+    # Removing the hydrogens of an all-hydrogen species would leave nothing
+    if any(symbol != "H" for symbol in geo.symbols):
+        mol = Chem.RemoveAllHs(mol)
+    return Chem.MolToSmiles(mol)
 
 
 def from_smiles(smiles: str) -> Geometry:
