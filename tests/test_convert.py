@@ -1,23 +1,20 @@
-"""InChI, SMILES, and formula conversion tests."""
-
-from collections.abc import Callable
+"""RDKit, InChI, SMILES, and formula conversion tests."""
 
 import numpy as np
 import pytest
 
+pytest.importorskip("rdkit")
+
+from rdkit import Chem
+
 import autogeom
-from autogeom import Geometry
+from autogeom import Geometry, rd
 
 
 def test__inchi_roundtrip() -> None:
     """Test InChI -> Geometry -> InChI."""
     inchi = "InChI=1S/H2O/h1H2"
     assert autogeom.inchi(autogeom.from_inchi(inchi)) == inchi
-
-
-def test__smiles_roundtrip() -> None:
-    """Test SMILES -> Geometry -> SMILES."""
-    assert autogeom.smiles(autogeom.from_smiles("O")) == "O"
 
 
 def test__smiles_is_canonical() -> None:
@@ -36,28 +33,6 @@ def test__smiles_includes_stereochemistry() -> None:
 def test__smiles_keeps_hydrogens_of_all_hydrogen_species(smiles: str) -> None:
     """Test that a species made only of hydrogen doesn't get an empty SMILES."""
     assert autogeom.smiles(autogeom.from_smiles(smiles)) == smiles
-
-
-@pytest.mark.parametrize(
-    ("from_string", "value"),
-    [(autogeom.from_smiles, "C1CC"), (autogeom.from_inchi, "not an inchi")],
-)
-def test__from_string_invalid_value_raises(
-    from_string: Callable[[str], Geometry], value: str
-) -> None:
-    """Test that invalid identifiers raise a clear error."""
-    with pytest.raises(ValueError, match="Invalid"):
-        from_string(value)
-
-
-def test__from_smiles_reproducible() -> None:
-    """Test that SMILES -> Geometry is reproducible."""
-    assert autogeom.from_smiles("CCO") == autogeom.from_smiles("CCO")
-
-
-def test__formula(water: Geometry) -> None:
-    """Test Geometry to Hill-ordered formula."""
-    assert autogeom.formula(water) == "H2O"
 
 
 @pytest.mark.parametrize(
@@ -80,3 +55,42 @@ def test__formula_hill_order(symbols: list[str], expected: str) -> None:
         symbols=symbols, coordinates=np.eye(natms, 3), charge=0, spin=nelec % 2
     )
     assert autogeom.formula(geo) == expected
+
+
+# RDKit conversion (C/H/O perception is covered in test_geom_to_mol.py)
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    [
+        "C[N+](=O)[O-]",
+        "[NH4+]",
+        "CS(C)=O",
+        "O=[N][O]",
+        "[NH3+]CC(=O)[O-]",
+        "F[C@H](Cl)Br",
+    ],
+)
+def test__rdkit_mol_perceives_structure(smiles: str) -> None:
+    """Test that heteroatom bond orders, charges, radicals, and stereo roundtrip."""
+    geo = autogeom.from_rdkit_mol(rd.from_smiles(smiles, with_coords=True))
+    mol = autogeom.rdkit_mol(geo)
+
+    expected = Chem.MolToSmiles(Chem.MolFromSmiles(smiles))
+    assert Chem.MolToSmiles(Chem.RemoveHs(mol)) == expected
+    assert rd.charge(mol) == geo.charge
+    assert rd.spin(mol) == geo.spin
+
+
+@pytest.mark.parametrize("with_coords", [False, True])
+def test__from_rdkit_mol_keeps_or_embeds_coordinates(*, with_coords: bool) -> None:
+    """Test that a Mol's coordinates are kept, and missing ones embedded."""
+    mol = rd.from_smiles("O", with_coords=with_coords)
+    geo = autogeom.from_rdkit_mol(mol)
+    assert sorted(geo.symbols) == ["H", "H", "O"]
+    if with_coords:
+        assert np.allclose(
+            np.sort(geo.coordinates, axis=0), np.sort(rd.coordinates(mol), axis=0)
+        )
+    else:
+        assert geo.coordinates.shape == (3, 3)

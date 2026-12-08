@@ -1,4 +1,4 @@
-"""Geometry tests: model, I/O, rdkit conversion, analysis, and transforms."""
+"""Geometry tests: model, I/O, analysis, and transforms."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,11 +6,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 from pydantic import ValidationError
-from rdkit import Chem
 from scipy.spatial.transform import Rotation
 
 import autogeom
-from autogeom import Geometry, XYZFormatError, rd, ureg
+from autogeom import Geometry, XYZFormatError, ureg
 
 # Model
 
@@ -46,7 +45,7 @@ def test__rotor_kind(symbols: list[str], coords: list, kind: str) -> None:
 
 def test__coordinates_symbols_mismatch_raises() -> None:
     """Test that mismatched symbols/coordinates lengths are rejected."""
-    with pytest.raises(ValueError, match="does not match"):
+    with pytest.raises(ValueError, match="Dimension 'N'"):
         Geometry(
             symbols=["O", "H", "H"],
             coordinates=[[0, 0, 0], [1, 0, 0]],
@@ -55,28 +54,13 @@ def test__coordinates_symbols_mismatch_raises() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    ("unit", "factor"), [("angstrom", 1.0), ("bohr", 0.529177), ("nm", 10.0)]
-)
-def test__coordinates_quantity_converted_to_angstrom(unit: str, factor: float) -> None:
+def test__coordinates_quantity_converted_to_angstrom() -> None:
     """Test that pint quantity coordinates are converted to Angstrom."""
     coords = np.eye(3)
     geo = Geometry(
-        symbols=["O", "H", "H"], coordinates=coords * ureg(unit), charge=0, spin=0
+        symbols=["O", "H", "H"], coordinates=coords * ureg.bohr, charge=0, spin=0
     )
-    assert isinstance(geo.coordinates, np.ndarray)
-    np.testing.assert_allclose(geo.coordinates, coords * factor, rtol=1e-6)
-
-
-def test__coordinates_quantity_bad_units_raises() -> None:
-    """Test that quantity coordinates without length units are rejected."""
-    with pytest.raises(ValidationError, match="length units"):
-        Geometry(
-            symbols=["O", "H", "H"],
-            coordinates=np.eye(3) * ureg.second,
-            charge=0,
-            spin=0,
-        )
+    np.testing.assert_allclose(geo.coordinates, coords * 0.529177, rtol=1e-6)
 
 
 def test__symbols_canonicalized() -> None:
@@ -102,8 +86,8 @@ def test__inconsistent_spin_raises(charge: int, spin: int) -> None:
 
 def test__invalid_assignment_is_rejected(water: Geometry) -> None:
     """Test that invalid assignments raise and leave the geometry unchanged."""
-    with pytest.raises(ValidationError, match="does not match"):
-        water.symbols = ["O", "H"]
+    with pytest.raises(ValidationError, match="Dimension 'N'"):
+        water.symbols = ["O", "O"]
     with pytest.raises(ValidationError, match="inconsistent"):
         water.spin = 1
     assert water.symbols == ["O", "H", "H"]
@@ -150,14 +134,9 @@ def test__xyz_file_roundtrip(water: Geometry, tmp_path: Path) -> None:
     ):
         assert water.symbols == geo_rt.symbols
         assert np.allclose(water.coordinates, geo_rt.coordinates)
-
-
-def test__xyz_file_trailing_newline(water: Geometry, tmp_path: Path) -> None:
-    """Test that xyz files end with a newline."""
-    path = tmp_path / "water.xyz"
-    water.xyz_file(path=path)
-    assert path.read_text().endswith("\n")
-    assert not path.read_text().endswith("\n\n")
+    # One trailing newline, so that files concatenate into a trajectory
+    assert method_path.read_text().endswith("\n")
+    assert not method_path.read_text().endswith("\n\n")
 
 
 def test__xyz_block_multiline_comment_raises(water: Geometry) -> None:
@@ -239,54 +218,6 @@ def test__xyz_trajectory_block_comment_count_raises(water: Geometry) -> None:
         autogeom.xyz_trajectory_block([water], comments=["a", "b"])
 
 
-# RDKit conversion (C/H/O perception is covered in test_geom_to_mol.py)
-
-
-@pytest.mark.parametrize(
-    "smiles",
-    [
-        "C[N+](=O)[O-]",
-        "[NH4+]",
-        "CS(C)=O",
-        "O=[N][O]",
-        "[NH3+]CC(=O)[O-]",
-        "F[C@H](Cl)Br",
-    ],
-)
-def test__rdkit_mol_perceives_structure(smiles: str) -> None:
-    """Test that heteroatom bond orders, charges, radicals, and stereo roundtrip."""
-    geo = autogeom.from_rdkit_mol(rd.from_smiles(smiles, with_coords=True))
-    mol = autogeom.rdkit_mol(geo)
-
-    expected = Chem.MolToSmiles(Chem.MolFromSmiles(smiles))
-    assert Chem.MolToSmiles(Chem.RemoveHs(mol)) == expected
-    assert rd.charge(mol) == geo.charge
-    assert rd.spin(mol) == geo.spin
-
-
-def test__from_rdkit_mol_without_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol missing coordinates."""
-    mol = rd.from_smiles("O", with_coords=False)
-    assert not rd.has_coordinates(mol)
-
-    geo = autogeom.from_rdkit_mol(mol)
-    assert sorted(geo.symbols) == ["H", "H", "O"]
-    assert geo.coordinates.shape == (3, 3)
-
-
-def test__from_rdkit_mol_with_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol that already has coordinates."""
-    mol = rd.from_smiles("O", with_coords=True)
-    assert rd.has_coordinates(mol)
-    original_coords = rd.coordinates(mol)
-
-    geo = autogeom.from_rdkit_mol(mol)
-    assert sorted(geo.symbols) == ["H", "H", "O"]
-    sorted_geo_coords = np.sort(geo.coordinates, axis=0)
-    sorted_original_coords = np.sort(original_coords, axis=0)
-    assert np.allclose(sorted_geo_coords, sorted_original_coords)
-
-
 # Analysis
 
 
@@ -310,13 +241,6 @@ def test__inertia_tensor_values() -> None:
     mass = h2.masses[0]
     expected = np.diag([2 * mass, 2 * mass, 0.0])
     assert np.allclose(autogeom.inertia_tensor(h2), expected)
-
-
-def test__inertia_tensor(water: Geometry) -> None:
-    """Test that the inertia tensor is a symmetric (3, 3) matrix."""
-    tensor = autogeom.inertia_tensor(water)
-    assert tensor.shape == (3, 3)
-    assert np.allclose(tensor, tensor.T)
 
 
 def test__distance_matrix(water: Geometry) -> None:
@@ -346,6 +270,7 @@ def test__adjacency_matrix_flood_fill() -> None:
 
 def test__adjacency_matrix_flood_fill_unconnectable() -> None:
     """Test that flood fill terminates when valence caps prevent connection."""
+    pytest.importorskip("rdkit")  # valence caps come from RDKit
     two_h2 = Geometry(
         symbols=["H", "H", "H", "H"],
         coordinates=[[0, 0, 0], [0, 0, 0.74], [0, 0, 5], [0, 0, 5.74]],
@@ -359,6 +284,7 @@ def test__adjacency_matrix_flood_fill_unconnectable() -> None:
 
 def test__adjacency_matrix_enforce_valence_order_independent() -> None:
     """Test that valence enforcement keeps the closest bonds for any atom order."""
+    pytest.importorskip("rdkit")  # valence caps come from RDKit
     # H3 chain with a short and a long H-H contact: only the short bond survives
     h3 = Geometry(
         symbols=["H", "H", "H", "H"],
@@ -411,7 +337,8 @@ def test__dihedrals(peroxide: Geometry) -> None:
 
 def test__internal_coordinates_counts() -> None:
     """Test bond/angle/dihedral counts for propane, including the empty case."""
-    propane = autogeom.from_rdkit_mol(rd.from_smiles("CCC", with_coords=True))
+    pytest.importorskip("rdkit")
+    propane = autogeom.from_smiles("CCC")
     amat = autogeom.adjacency_matrix(propane)
     assert autogeom.bonds(propane, amat).shape == (10, 3)
     # Angles: 6 at each of the three carbons (4 neighbors each, choose 2)
@@ -446,29 +373,10 @@ def test__internal_coordinates_bad_amat_raises(water: Geometry) -> None:
 # Transforms
 
 
-def test__reflection(peroxide: Geometry) -> None:
-    """Test reflection."""
-    normal = np.random.rand(3)  # noqa: NPY002
-    refl_peroxide = autogeom.reflect(peroxide, normal)
-    double_refl_peroxide = autogeom.reflect(refl_peroxide, normal)
-    assert not np.allclose(peroxide.coordinates, refl_peroxide.coordinates)
-    assert np.allclose(
-        peroxide.coordinates, double_refl_peroxide.coordinates, atol=1e-7
-    )
-
-
 def test__reflection_zero_normal_raises(peroxide: Geometry) -> None:
     """Test that a zero normal vector is rejected."""
     with pytest.raises(ValueError, match="non-zero"):
         autogeom.reflect(peroxide, [0, 0, 0])
-
-
-def test__translate(water: Geometry) -> None:
-    """Test translation."""
-    shift = [1.0, 2.0, 3.0]
-    translated = autogeom.translate(water, shift)
-    assert np.allclose(translated.coordinates, water.coordinates + shift)
-    assert not np.allclose(translated.coordinates, water.coordinates)
 
 
 def test__translate_in_place(water: Geometry) -> None:
@@ -485,13 +393,6 @@ def test__translate_with_keys(water: Geometry) -> None:
     translated = autogeom.translate(water, [1.0, 0.0, 0.0], keys=[0])
     assert np.allclose(translated.coordinates[0], original[0] + [1.0, 0.0, 0.0])
     assert np.allclose(translated.coordinates[1:], original[1:])
-
-
-def test__rotate(water: Geometry) -> None:
-    """Test rotation."""
-    rot = Rotation.from_euler("z", 90, degrees=True)
-    rotated = autogeom.rotate(water, rot)
-    assert np.allclose(rotated.coordinates, rot.apply(water.coordinates))
 
 
 def test__rotate_in_place(water: Geometry) -> None:

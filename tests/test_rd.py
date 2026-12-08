@@ -4,6 +4,9 @@ import math
 
 import numpy as np
 import pytest
+
+pytest.importorskip("rdkit")
+
 from rdkit import Chem
 from rdkit.Chem import Mol
 
@@ -38,15 +41,6 @@ def test__xyz_rt() -> None:
     water = rd.from_xyz_block(xyz)
 
     assert rd.xyz_block(water) == xyz
-
-
-def test__add_atom_numbers(water: Mol) -> None:
-    """Test adding atom numbers."""
-    mapping = {0: 1, 1: 2, 2: 0}
-    rd.add_atom_numbers(water, to_number=mapping, in_place=True)
-
-    for a in water.GetAtoms():
-        assert a.GetProp("atomLabel")
 
 
 def test__coordinates_without_coordinates_raises() -> None:

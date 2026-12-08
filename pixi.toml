@@ -20,25 +20,38 @@ ignore-pypi-mapping = false
 
 [package.build.config.pypi-conda-map]
 # Add name mappings for packages not on conda-forge
-# xyzrender is only on PyPI, so leave it out of the conda package (geom imports it
-# lazily) and install it from PyPI in this workspace (see [pypi-dependencies])
-xyzrender = false
-
-[pypi-dependencies]
-xyzrender = ">=0.3.8"
+# The conda package has only the core dependencies: the extras in pyproject.toml
+# (`rd`: rdkit; `view`: py3dmol and xyzrender, which is only on PyPI) are left out, and
+# this workspace installs them through the `rd` and `view` features below
 
 [package.host-dependencies]
 # Python and UV are automatically included
 
 [environments]
-default = { solve-group = "default" }
-test = { features = ["test"], solve-group = "default"}
-dev = { features = ["dev", "test"], solve-group = "default"}
+default = { features = ["rd", "view"], solve-group = "default" }
+test = { features = ["rd", "view", "test"], solve-group = "default"}
+dev = { features = ["rd", "view", "dev", "test"], solve-group = "default"}
+# Test the core without the extras: their tests and doctests are skipped
+test-core = { features = ["core", "test"], solve-group = "default" }
 # Test with the lowest versions allowed by the lower bounds on the dependencies
 # (`==` pins on in-house packages stay at their release)
-test-lowest = { features = ["test", "lowest"] }
+test-lowest = { features = ["rd", "view", "test", "lowest"] }
 # Regenerate the element data (outside the solve group, since mendeleev pins pint)
 data = { features = ["data"], no-default-feature = true }
+
+# Optional extras (see [project.optional-dependencies] in pyproject.toml)
+[feature.rd.dependencies]
+rdkit = ">=2025.3.3"
+
+[feature.view.dependencies]
+py3dmol = ">=2.5"
+
+[feature.view.pypi-dependencies]
+xyzrender = ">=0.3.8"  # only on PyPI
+
+# Without the extras, the modules that need them go untested, so skip the coverage check
+[feature.core.activation.env]
+PYTEST_ADDOPTS = "--no-cov"
 
 [feature.test.dependencies]
 pytest = ">=9.1.1"

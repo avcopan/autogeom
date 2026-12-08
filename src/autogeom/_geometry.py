@@ -3,16 +3,16 @@
 from collections.abc import Collection, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self, TypeVar
 
 import numpy as np
 import pyparsing as pp
-from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
+from pydantic import ConfigDict, ValidationInfo, field_validator
 from pyparsing import pyparsing_common as ppc
 
 from . import element
 from .exc import ElementNotFoundError, XYZFormatError
-from .types import CoordinatesField, FloatArray
+from .types import FloatArray, Len, Shape, Shaped, Units
 
 __all__ = [
     "Geometry",
@@ -28,7 +28,10 @@ __all__ = [
 ]
 
 
-class Geometry(BaseModel):
+N = TypeVar("N", bound=int)
+
+
+class Geometry(Shaped):
     """Molecular geometry.
 
     Attributes:
@@ -53,10 +56,10 @@ class Geometry(BaseModel):
         3
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True, validate_assignment=True)
+    model_config = ConfigDict(validate_assignment=True)
 
-    symbols: list[str]
-    coordinates: CoordinatesField
+    symbols: Annotated[list[str], Len(N)]
+    coordinates: Annotated[FloatArray, Shape(N, 3), Units("angstrom")]
     charge: int
     spin: int
 
@@ -80,11 +83,12 @@ class Geometry(BaseModel):
             raise ValueError(str(err)) from err
 
     # A field validator (not a model validator), so that a failed assignment
-    # under `validate_assignment` leaves the model unchanged
-    @field_validator("symbols", "coordinates", "charge", "spin")
+    # under `validate_assignment` leaves the model unchanged. The atom count is
+    # checked by `Shaped`, through `N`
+    @field_validator("symbols", "charge", "spin")
     @classmethod
-    def _validate_consistency(cls, v: Any, info: ValidationInfo) -> Any:  # noqa: ANN401
-        """Check that symbols, coordinates, charge, and spin are consistent.
+    def _validate_spin(cls, v: Any, info: ValidationInfo) -> Any:  # noqa: ANN401
+        """Check that the spin is consistent with the symbols and charge.
 
         Args:
             v: Candidate field value.
@@ -95,9 +99,6 @@ class Geometry(BaseModel):
         """
         data = {**info.data, str(info.field_name): v}
         symbols = data.get("symbols")
-        coordinates = data.get("coordinates")
-        if symbols is not None and coordinates is not None:
-            _check_atom_count(symbols, coordinates)
         if symbols is not None and "charge" in data and "spin" in data:
             _check_spin(symbols, charge=data["charge"], spin=data["spin"])
         return v
@@ -121,9 +122,12 @@ class Geometry(BaseModel):
     __str__ = __repr__
 
     def _repr_html_(self) -> str | None:
-        """Render the geometry inline in Jupyter."""
-        # Imported here, since `_view` builds on this module
-        from ._view import view  # noqa: PLC0415
+        """Render the geometry inline in Jupyter, if `autogeom[view]` is installed."""
+        # Imported here, since `view` builds on this module
+        try:
+            from .view import view  # noqa: PLC0415
+        except ImportError:
+            return None
 
         return view(self, label=True)._repr_html_()
 
@@ -211,16 +215,6 @@ class RotorKind(StrEnum):
     def rotation_count(self) -> int:
         """Number of rotational degrees of freedom: 0, 2 or 3."""
         return {RotorKind.ATOM: 0, RotorKind.LINEAR: 2, RotorKind.NONLINEAR: 3}[self]
-
-
-def _check_atom_count(symbols: Sequence[str], coordinates: np.ndarray) -> None:
-    """Raise `ValueError` unless there is one row of coordinates per symbol."""
-    if len(symbols) != coordinates.shape[0]:
-        msg = (
-            f"Number of symbols ({len(symbols)}) does not match number of "
-            f"coordinates ({coordinates.shape[0]})."
-        )
-        raise ValueError(msg)
 
 
 def _check_spin(symbols: Sequence[str], *, charge: int, spin: int) -> None:

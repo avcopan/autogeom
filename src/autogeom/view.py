@@ -7,10 +7,15 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 import numpy as np
-import py3Dmol
 from numpy.typing import ArrayLike
 
 from ._geometry import Geometry, xyz_file
+
+try:
+    import py3Dmol
+except ImportError as err:
+    msg = "Viewing needs py3Dmol: install `autogeom[view]`."
+    raise ImportError(msg) from err
 
 if TYPE_CHECKING:
     import xyzrender

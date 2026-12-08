@@ -12,10 +12,12 @@ The user guide is in `user_guide/`, and `.claude/skills/` and `.claude/rules/` c
 
 ## Things that aren't obvious from the code
 
-- The public API is flat: users write `autogeom.center_of_mass(geo)`. A new function goes in a private module (`_measure.py`, …) and must be added to `autogeom/__init__.py`.
+- The root holds `Geometry` and the everyday functions on it: users write `autogeom.center_of_mass(geo)`. Such a function goes in a private module (`_measure.py`, …) and must be added to `autogeom/__init__.py`. A topic with its own models, behind an extra, or specialist is a public submodule instead (`view`, `vib`, `rd`); see `CONTRIBUTING.md`.
 - Docstring examples run as doctests and start with `import autogeom`, so they read as user code.
 - `autogeom.rd` only handles RDKit `Mol` objects and never imports `Geometry`.
-- xyzrender is only on PyPI, so it is imported lazily and left out of the conda package (see `pixi.toml`).
+- RDKit (`autogeom[rd]`) and the viewers (`autogeom[view]`: py3Dmol, and xyzrender, which is only on PyPI) are optional extras, left out of the conda package (see `pixi.toml`).
+  `import autogeom` must work without them: the root never imports `rd` or `view`, `_convert` and `_measure` import `rd` inside the functions that need it, and `rd` and `view` raise an `ImportError` naming the extra.
+  `pixi run -e test-core test` runs the suite without them; tests that need one start with `pytest.importorskip`, and the root `conftest.py` skips the doctests of `rd`, `_convert`, and `view`.
 - Units: geometries are in Å, while Hessians and gradients are atomic (Hartree/Bohr², Hartree/Bohr).
 - autostorage's `GeometryRow` subclasses `Geometry`, so methods must keep working for subclasses (e.g. `relabel_atoms` uses `model_copy`).
 

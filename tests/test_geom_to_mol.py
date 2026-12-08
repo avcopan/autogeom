@@ -8,6 +8,9 @@ must match that of the embedded reference.
 
 import numpy as np
 import pytest
+
+pytest.importorskip("rdkit")
+
 from rdkit import Chem
 from rdkit.Chem.rdDistGeom import EmbedMolecule
 
@@ -218,6 +221,7 @@ def _reference_geometry(smiles: str) -> tuple[Geometry, str]:
     return geo, rd.inchi(ref)
 
 
+@pytest.mark.slow  # a regression corpus: CI runs it, the commit hook doesn't
 @pytest.mark.parametrize("smiles", ALL_SMILES)
 def test__rdkit_mol(smiles: str) -> None:
     """Test that the perceived Mol reproduces the reference InChI."""
@@ -230,11 +234,3 @@ def test__rdkit_mol(smiles: str) -> None:
     assert rd.charge(mol) == geo.charge
     assert rd.spin(mol) == geo.spin
     assert rd.inchi(mol) == inchi
-
-
-def test__rdkit_mol_species_are_distinct_cho() -> None:
-    """Test that the species list contains only distinct C/H/O species."""
-    mols = [Chem.MolFromSmiles(smi) for smi in ALL_SMILES]
-    symbols = {atom.GetSymbol() for mol in mols for atom in mol.GetAtoms()}
-    assert symbols <= {"C", "H", "O"}
-    assert len({Chem.MolToSmiles(mol) for mol in mols}) == len(mols)

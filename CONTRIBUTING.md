@@ -21,6 +21,7 @@ The project follows the [copier-pixi-python](https://github.com/avcopan/copier-p
 |---|---|
 | `pixi run test` | Run the tests, including the doctests in `src/` |
 | `pixi run test-lowest` | Run the tests with the lowest dependency versions allowed by `pyproject.toml` |
+| `pixi run -e test-core test` | Run the tests without the optional extras (`rd`, `view`) |
 | `pixi run pre-commit` | Run every check that runs on commit: format, lint, types, import contracts, both test runs, and a clean-tree check |
 | `pixi run pre-commit-check` | The same, without the tests |
 | `pixi run docs-preview` | Build and preview the documentation site |
@@ -37,9 +38,9 @@ Docstring examples run as doctests, so keep them working.
 
 ## Design
 
-### One model, functions at the root
+### One model, a core root, and topic submodules
 
-autogeom is centered on the `Geometry` model, and everything that operates on it is a function exported from the package root:
+autogeom is centered on the `Geometry` model, and the everyday functions that operate on it are exported from the package root:
 
 ```python
 import autogeom
@@ -49,12 +50,16 @@ com = autogeom.center_of_mass(geo)
 ```
 
 - **Algorithms are functions**, not methods, and take the `Geometry` as their first argument.
-  Algorithms that need more than a geometry take a model containing one first, e.g. `vibrational_analysis(point: PESPoint)`.
+  Algorithms that need more than a geometry take a model containing one first, e.g. `vib.vibrational_analysis(point: PESPoint)`.
   `Geometry` only has methods for what it needs to construct and display itself (xyz I/O, `relabel_atoms`).
 - **Variables** holding a `Geometry` are named `geo`.
-- **Add new functions to a private module** (`_measure.py`, `_transform.py`, …) and export them in `autogeom/__init__.py`.
+- **The root holds `Geometry` and the everyday verbs on it**: xyz I/O, measuring, transforming, and the SMILES and InChI conversions.
+  Add such a function to a private module (`_measure.py`, `_transform.py`, …) and export it in `autogeom/__init__.py`.
   The private modules exist to keep files small; users never import from them.
-- **Public submodules** are for things that aren't about `Geometry`: `autogeom.rd` (RDKit `Mol` functions), `autogeom.element` (periodic table data), and `autogeom.types` (array types and Pydantic fields).
+- **A topic is a public submodule** when it has its own models, needs an optional extra, or is specialist, like NumPy's `np.linalg`: `autogeom.vib` (vibrational analysis), `autogeom.view` (viewers, `autogeom[view]`), and `autogeom.rd` (RDKit `Mol` functions, `autogeom[rd]`).
+  So are the things that aren't about `Geometry`: `autogeom.element` (periodic table data), `autogeom.types` (array types and shape checks), and `autogeom.units`.
+  Internal coordinates get their own submodule when they arrive.
+  The root imports `vib`, `element`, and `types`, but never `rd` or `view`, which need the extras.
 
 ### Layers
 
@@ -62,9 +67,9 @@ Modules are layered, and a module may only import from the layers below it.
 `pixi run imports` enforces this with the contract in `pyproject.toml`:
 
 ```
-_view | _convert            (highest)
+view | _convert             (highest)
 _transform
-_measure
+_measure | vib
 _trajectory
 _geometry
 rd
@@ -81,8 +86,9 @@ Bridge modules know only their external library: `autogeom.rd` deals only in RDK
 The conversions themselves, such as `rdkit_mol()` and `from_rdkit_mol()`, live above the bridge, in `_convert.py`.
 Other packages, such as autostorage, call these conversions rather than reimplementing them.
 
-This works for libraries autogeom depends on anyway, like RDKit.
-For a library that is heavy or optional, import it lazily inside the function that needs it, as `render_svg` does with xyzrender.
+RDKit and the viewers are optional extras (`autogeom[rd]`, `autogeom[view]`), so the core must import without them.
+`autogeom.rd` and `autogeom.view` raise an `ImportError` naming their extra, and the root never imports them; other modules import `rd` inside the functions that need it.
+A new heavy dependency goes in an extra the same way, and its tests start with `pytest.importorskip`, so that `pixi run -e test-core test` (the core without the extras) still passes.
 
 ### Element data
 

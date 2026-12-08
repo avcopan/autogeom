@@ -1,14 +1,21 @@
 """Vibrational analysis from a Cartesian Hessian."""
 
 from collections.abc import Sequence
-from typing import Self
+from typing import Annotated, Self
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ._geometry import Geometry, RotorKind, rotor_kind
-from .types import FloatArray, FloatArrayField
+from .types import FloatArray, Shape, Shaped
 from .units import ureg
+
+__all__ = [
+    "PESPoint",
+    "VibrationalAnalysis",
+    "stationary_point_order",
+    "vibrational_analysis",
+]
 
 _FREQ_FACTOR = np.sqrt((1 * ureg.hartree / ureg.bohr**2 / ureg.amu).m_as("1/s**2")) / (
     2 * np.pi * (1 * ureg.speed_of_light).m_as("cm/s")
@@ -28,11 +35,11 @@ class PESPoint(BaseModel):
             projected out. The default is `rotor_kind` of the geometry.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
     geometry: Geometry
-    hessian: FloatArrayField
-    gradient: FloatArrayField | None = None
+    hessian: Annotated[FloatArray, Shape("3N", "3N")]
+    gradient: Annotated[FloatArray, Shape("N", 3)] | None = None
     energy: float | None = None
     rotor_kind: RotorKind = Field(
         default_factory=lambda data: rotor_kind(data["geometry"])
@@ -64,7 +71,7 @@ class PESPoint(BaseModel):
         return self
 
 
-class VibrationalAnalysis(BaseModel):
+class VibrationalAnalysis(Shaped, frozen=True):
     """Normal modes of the Hessian, with translations and rotations projected out.
 
     Attributes:
@@ -76,12 +83,10 @@ class VibrationalAnalysis(BaseModel):
             mass-weighted Hessian, one per row.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
-
-    frequencies: FloatArrayField
-    eigenvalues: FloatArrayField
-    modes: FloatArrayField
-    eigenvectors: FloatArrayField
+    frequencies: Annotated[FloatArray, Shape("n_vib")]
+    eigenvalues: Annotated[FloatArray, Shape("n_vib")]
+    modes: Annotated[FloatArray, Shape("n_vib", "N", 3)]
+    eigenvectors: Annotated[FloatArray, Shape("n_vib", "3N")]
 
 
 def _external_basis(
@@ -139,8 +144,8 @@ def vibrational_analysis(
         >>> hess = np.zeros((6, 6))
         >>> hess[2, 2] = hess[5, 5] = k
         >>> hess[2, 5] = hess[5, 2] = -k
-        >>> point = autogeom.PESPoint(geometry=geo, hessian=hess)
-        >>> vib = autogeom.vibrational_analysis(point)
+        >>> point = autogeom.vib.PESPoint(geometry=geo, hessian=hess)
+        >>> vib = autogeom.vib.vibrational_analysis(point)
         >>> vib.frequencies.round()
         array([4405.])
     """
@@ -195,8 +200,9 @@ def stationary_point_order(vib: VibrationalAnalysis) -> int:
         >>> hess = np.zeros((6, 6))
         >>> hess[2, 2] = hess[5, 5] = -0.1
         >>> hess[2, 5] = hess[5, 2] = 0.1
-        >>> point = autogeom.PESPoint(geometry=geo, hessian=hess)
-        >>> autogeom.stationary_point_order(autogeom.vibrational_analysis(point))
+        >>> point = autogeom.vib.PESPoint(geometry=geo, hessian=hess)
+        >>> vib = autogeom.vib.vibrational_analysis(point)
+        >>> autogeom.vib.stationary_point_order(vib)
         1
     """
     return int(np.sum(vib.eigenvalues < 0))

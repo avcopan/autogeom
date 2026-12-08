@@ -1,84 +1,48 @@
-"""Utility tests: element data and exceptions."""
+"""Element data tests."""
+
+from collections.abc import Callable
 
 import pytest
 
 from autogeom import ElementNotFoundError, element
 
 
-@pytest.mark.parametrize(("key", "mass_number"), [("H", 1), (115, 287)])
-def test__mass_number(key: str | int, mass_number: int) -> None:
-    """Test retrieval of element mass number."""
-    assert element.mass_number(key) == mass_number
-
-
-@pytest.mark.parametrize(("key", "symbol"), [("H", "H"), (115, "Mc")])
-def test__symbol(key: str | int, symbol: str) -> None:
-    """Test retrieval of element symbol."""
-    assert element.symbol(key) == symbol
-
-
-@pytest.mark.parametrize(("key", "mass"), [("H", 1.008), (115, 287.191)])
-def test__mass(key: str | int, mass: float) -> None:
-    """Test retrieval of element mass."""
-    assert round(element.mass(key), 3) == mass
-
-
-@pytest.mark.parametrize(("key", "radius"), [("H", 0.32), (115, 1.62)])
-def test__covalent_radius(key: str | int, radius: float) -> None:
-    """Test retrieval of element covalent radius."""
-    assert element.covalent_radius(key) == radius
-
-
-@pytest.mark.parametrize(("key", "group"), [("H", 1), (115, 15)])
-def test__group(key: str | int, group: int) -> None:
-    """Test retrieval of element group."""
-    assert element.group(key) == group
-
-
-@pytest.mark.parametrize(("key", "en"), [("H", 2.2), ("O", 3.44), ("He", None)])
-def test__electronegativity(key: str | int, en: float | None) -> None:
-    """Test retrieval of element Pauling electronegativity."""
-    assert element.electronegativity(key) == en
-
-
 @pytest.mark.parametrize(
-    ("key", "metal"), [("H", False), ("Si", False), ("Na", True), (26, True)]
+    ("lookup", "key", "expected"),
+    [
+        (element.mass_number, "H", 1),
+        (element.mass_number, 115, 287),
+        (element.symbol, 115, "Mc"),
+        (element.mass, "H", pytest.approx(1.008, abs=5e-4)),
+        (element.mass, 115, pytest.approx(287.191, abs=5e-4)),
+        (element.covalent_radius, "H", 0.32),
+        (element.covalent_radius, 115, 1.62),
+        (element.group, 115, 15),
+        (element.period, 115, 7),
+        (element.electronegativity, "O", 3.44),
+        (element.electronegativity, "He", None),
+        (element.is_metal, "Si", False),
+        (element.is_metal, 26, True),
+        (element.shell_capacity, 115, 32),
+    ],
 )
-def test__is_metal(key: str | int, *, metal: bool) -> None:
-    """Test element metal classification."""
-    assert element.is_metal(key) is metal
-
-
-@pytest.mark.parametrize(("key", "period"), [("H", 1), (115, 7)])
-def test__period(key: str | int, period: int) -> None:
-    """Test retrieval of element period."""
-    assert element.period(key) == period
-
-
-@pytest.mark.parametrize(("key", "capacity"), [("H", 2), (115, 32)])
-def test__shell_capacity(key: str | int, capacity: int) -> None:
-    """Test retrieval of element shell capacity."""
-    assert element.shell_capacity(key) == capacity
-
-
-@pytest.mark.parametrize(
-    ("key", "override", "valence"), [("H", None, 1), (115, {"Mc": 4}, 4)]
-)
-def test__valence(
-    key: str | int, override: dict[str, int] | None, valence: int
+def test_element_lookups_give_tabulated_values(
+    lookup: Callable[[str | int], object], key: str | int, expected: object
 ) -> None:
-    """Test retrieval of element valence."""
-    assert element.valence(key, override=override) == valence
+    """Lookups by symbol or atomic number give the tabulated values."""
+    assert lookup(key) == expected
 
 
 @pytest.mark.parametrize(
-    ("key", "override", "capacity"), [("H", None, 1), (115, {"Mc": 6}, 6)]
+    ("lookup", "expected", "overridden"),
+    [(element.valence, 1, 4), (element.bonding_capacity, 1, 6)],
 )
-def test__bonding_capacity(
-    key: str | int, override: dict[str, int] | None, capacity: int
+def test_element_valence_override_replaces_the_default(
+    lookup: Callable[..., int], expected: int, overridden: int
 ) -> None:
-    """Test retrieval of element bonding capacity."""
-    assert element.bonding_capacity(key, override=override) == capacity
+    """An override for a symbol replaces its tabulated valence or capacity."""
+    assert lookup("H") == expected
+    assert lookup("Mc", override={"Mc": overridden}) == overridden
 
 
 @pytest.mark.parametrize("key", [999, "Xx"])

@@ -9,6 +9,11 @@ guide-section: "User Guide"
 so conversions to and from other representations are functions rather than
 fields. They all go through [RDKit](https://www.rdkit.org/).
 
+:::{.callout-note}
+RDKit is an optional extra: install `autogeom[rd]`.
+See [Installation](../user-guide/installation.qmd).
+:::
+
 ## InChI and SMILES
 
 `inchi` and `smiles` generate a string from a geometry:

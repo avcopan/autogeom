@@ -8,6 +8,23 @@ guide-section: "Getting Started"
 autogeom requires Python 3.13 or later.
 It is published as a conda package on [prefix.dev](https://prefix.dev/channels/avcopan/automech) and as a Python package on [PyPI](https://pypi.org/project/autogeom/).
 
+The core needs only NumPy, SciPy, Pydantic, pint, and pyparsing.
+Two optional extras add the heavier dependencies:
+
+| extra | adds | for |
+|---|---|---|
+| `rd` | RDKit | `autogeom.rd` and the conversions (`from_smiles`, `from_inchi`, `smiles`, `inchi`, `rdkit_mol`, `from_rdkit_mol`), and `adjacency_matrix(..., enforce_valence=True)` |
+| `view` | py3Dmol and xyzrender | `view`, `View`, `render_svg`, and `render_gif` |
+
+`import autogeom` works without them; a function that needs a missing extra raises an `ImportError` naming it.
+
+## With pip or uv
+
+```bash
+pip install "autogeom[rd,view]"   # or: uv add "autogeom[rd,view]"
+pip install autogeom              # the core only
+```
+
 ## With Pixi
 
 In a [Pixi](https://pixi.sh) workspace, add the `avcopan/automech` channel and then autogeom:
@@ -17,26 +34,13 @@ pixi workspace channel add https://repo.prefix.dev/avcopan/automech
 pixi add autogeom
 ```
 
-RDKit (InChI/SMILES conversions and bond perception) and py3Dmol (interactive viewing) are installed with it.
-
-:::{.callout-note}
-xyzrender, which `render_svg` and `render_gif` use, is only on PyPI, so the conda package leaves it out.
-To render images, add it as a PyPI dependency:
+The conda package is the core only: conda packages have no extras.
+Add the dependencies of the extras you need yourself:
 
 ```bash
-pixi add --pypi xyzrender
+pixi add rdkit py3dmol         # rd, and view's interactive viewer
+pixi add --pypi xyzrender      # view's render_svg and render_gif (only on PyPI)
 ```
-
-Everything else works without it, and the render functions raise an `ImportError` explaining this if it is missing.
-:::
-
-## With pip or uv
-
-```bash
-pip install autogeom   # or: uv add autogeom
-```
-
-This installs xyzrender too.
 
 ## For development
 

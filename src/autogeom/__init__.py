@@ -2,7 +2,7 @@
 
 __version__ = "0.0.6"
 
-from . import element, rd, types
+from . import element, types, vib
 from ._convert import (
     formula,
     from_inchi,
@@ -57,13 +57,6 @@ from ._transform import (
     twist,
     twist_angle,
 )
-from ._vib import (
-    PESPoint,
-    VibrationalAnalysis,
-    stationary_point_order,
-    vibrational_analysis,
-)
-from ._view import View, render_gif, render_svg, view
 from .exc import ElementNotFoundError, GeometryConversionError, XYZFormatError
 from .units import ureg
 
@@ -71,10 +64,7 @@ __all__ = [
     "ElementNotFoundError",
     "Geometry",
     "GeometryConversionError",
-    "PESPoint",
     "RotorKind",
-    "VibrationalAnalysis",
-    "View",
     "XYZFormatError",
     "adjacency_matrix",
     "alignment_rotation",
@@ -104,24 +94,19 @@ __all__ = [
     "join",
     "place",
     "principal_axes",
-    "rd",
     "rdkit_mol",
     "reflect",
     "remove_atoms",
-    "render_gif",
-    "render_svg",
     "rotate",
     "rotor_kind",
     "select_atoms",
     "smiles",
-    "stationary_point_order",
     "translate",
     "twist",
     "twist_angle",
     "types",
     "ureg",
-    "vibrational_analysis",
-    "view",
+    "vib",
     "xyz_block",
     "xyz_file",
     "xyz_trajectory_block",

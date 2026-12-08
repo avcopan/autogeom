@@ -1,14 +1,18 @@
 """Conversions between geometries and RDKit molecules, InChI, SMILES, and formulas."""
 
 from collections import Counter
+from typing import TYPE_CHECKING
 
 import numpy as np
-from rdkit import Chem
-from rdkit.Chem import Mol
 
-from . import rd
 from ._geometry import Geometry
 from ._measure import adjacency_matrix
+
+if TYPE_CHECKING:
+    from rdkit.Chem import Mol
+
+# The RDKit conversions import `rd` when called, so that `autogeom` imports without
+# RDKit (`autogeom[rd]`); `rd` raises an ImportError naming the extra
 
 __all__ = [
     "formula",
@@ -21,7 +25,7 @@ __all__ = [
 ]
 
 
-def rdkit_mol(geo: Geometry) -> Mol:
+def rdkit_mol(geo: Geometry) -> "Mol":
     """Convert a geometry to an RDKit molecule.
 
     Connectivity comes from `adjacency_matrix` (with valence caps). Bond orders,
@@ -40,6 +44,8 @@ def rdkit_mol(geo: Geometry) -> Mol:
         GeometryConversionError: If no Lewis structure is consistent with the
             connectivity, charge, and spin.
     """
+    from . import rd  # noqa: PLC0415
+
     amat = adjacency_matrix(geo, enforce_valence=True)
     bonds = [(int(i), int(j)) for i, j in zip(*np.nonzero(np.triu(amat)), strict=True)]
     mol = rd.from_connectivity(
@@ -52,7 +58,7 @@ def rdkit_mol(geo: Geometry) -> Mol:
     return rd.assign_stereochemistry(mol, in_place=True)
 
 
-def from_rdkit_mol(mol: Mol) -> Geometry:
+def from_rdkit_mol(mol: "Mol") -> Geometry:
     """Convert an RDKit molecule to a geometry, embedding coordinates if missing.
 
     Args:
@@ -61,6 +67,8 @@ def from_rdkit_mol(mol: Mol) -> Geometry:
     Returns:
         The geometry.
     """
+    from . import rd  # noqa: PLC0415
+
     if not rd.has_coordinates(mol):
         mol = rd.add_coordinates(mol)
 
@@ -96,6 +104,8 @@ def inchi(geo: Geometry, *, stereo: bool = True) -> str:
 
     %seealso from_inchi, smiles, formula
     """
+    from . import rd  # noqa: PLC0415
+
     return rd.inchi(rdkit_mol(geo), stereo=stereo)
 
 
@@ -121,6 +131,8 @@ def from_inchi(inchi: str) -> Geometry:
 
     %seealso inchi, from_smiles
     """
+    from . import rd  # noqa: PLC0415
+
     return from_rdkit_mol(rd.from_inchi(inchi, with_coords=True))
 
 
@@ -150,6 +162,8 @@ def smiles(geo: Geometry) -> str:
     %seealso from_smiles, inchi
     """
     mol = rdkit_mol(geo)
+    from rdkit import Chem  # noqa: PLC0415
+
     # Removing the hydrogens of an all-hydrogen species would leave nothing
     if any(symbol != "H" for symbol in geo.symbols):
         mol = Chem.RemoveAllHs(mol)
@@ -178,6 +192,8 @@ def from_smiles(smiles: str) -> Geometry:
 
     %seealso smiles, from_inchi
     """
+    from . import rd  # noqa: PLC0415
+
     return from_rdkit_mol(rd.from_smiles(smiles, with_coords=True))
 
 

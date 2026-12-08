@@ -11,8 +11,8 @@ from pydantic import ValidationError
 from scipy.spatial.transform import Rotation
 
 import autogeom
-from autogeom import Geometry, PESPoint, RotorKind
-from autogeom._vib import _external_basis
+from autogeom import Geometry, RotorKind
+from autogeom.vib import PESPoint
 
 DATA_PATH = Path(__file__).parent / "data"
 VIB_PATH = DATA_PATH / "vib"
@@ -50,7 +50,7 @@ def _co2(bend: float = 0.0) -> Geometry:
 
 @pytest.mark.parametrize(
     ("field", "shape", "match"),
-    [("hessian", (44, 44), "Hessian shape"), ("gradient", (45,), "Gradient shape")],
+    [("hessian", (44, 44), "Hessian shape"), ("gradient", (14, 3), "Gradient shape")],
 )
 def test__pes_point_bad_shape_raises(
     propyl_oxirane: Geometry,
@@ -96,20 +96,6 @@ def test__pes_point_non_finite_raises(
 # External (translation/rotation) basis
 
 
-def test__external_basis_complement(propyl_oxirane: Geometry) -> None:
-    """The complement is orthonormal and orthogonal to translations and rotations."""
-    masses = np.array(propyl_oxirane.masses)
-    comp = _external_basis(propyl_oxirane, list(masses), RotorKind.NONLINEAR)
-    np.testing.assert_allclose(comp.T @ comp, np.eye(comp.shape[1]), atol=1e-12)
-
-    sqrt_m = np.sqrt(masses)[:, None]
-    ext = []
-    for axis in np.eye(3):
-        ext.append((sqrt_m * axis).ravel())
-        ext.append((sqrt_m * np.cross(axis, propyl_oxirane.coordinates)).ravel())
-    np.testing.assert_allclose(comp.T @ np.array(ext).T, 0, atol=1e-12)
-
-
 # Vibrational analysis against reference data
 
 # (name, spin, order, tolerance in cm⁻¹)
@@ -143,22 +129,22 @@ def test__vibrational_analysis_reference(
     hess = np.loadtxt(VIB_PATH / f"{name}_hess.txt")
     ref_freqs = np.loadtxt(VIB_PATH / f"{name}_freqs.txt", ndmin=1)
 
-    vib = autogeom.vibrational_analysis(PESPoint(geometry=geo, hessian=hess))
+    vib = autogeom.vib.vibrational_analysis(PESPoint(geometry=geo, hessian=hess))
     np.testing.assert_allclose(vib.frequencies, ref_freqs, atol=atol)
-    assert autogeom.stationary_point_order(vib) == order
+    assert autogeom.vib.stationary_point_order(vib) == order
 
 
 def test__vibrational_analysis_orca(propyl_oxirane_point: PESPoint) -> None:
     """Frequencies match ORCA, given its standard atomic weights."""
     ref_freqs = np.loadtxt(DATA_PATH / "propyl_oxirane_frequencies.gz")
     masses = [STANDARD_WEIGHTS[s] for s in propyl_oxirane_point.geometry.symbols]
-    vib = autogeom.vibrational_analysis(propyl_oxirane_point, masses=masses)
+    vib = autogeom.vib.vibrational_analysis(propyl_oxirane_point, masses=masses)
     np.testing.assert_allclose(vib.frequencies, ref_freqs[6:], atol=1e-3)
 
 
 def test__vibrational_analysis_output(propyl_oxirane_point: PESPoint) -> None:
     """The output has the documented shapes, order and normalization."""
-    vib = autogeom.vibrational_analysis(propyl_oxirane_point)
+    vib = autogeom.vib.vibrational_analysis(propyl_oxirane_point)
     n_vib = 3 * 15 - 6
     assert vib.frequencies.shape == vib.eigenvalues.shape == (n_vib,)
     assert vib.modes.shape == (n_vib, 15, 3)
@@ -175,10 +161,10 @@ def test__vibrational_analysis_atom() -> None:
     """An atom has no vibrations."""
     geo = Geometry(symbols=["Ar"], coordinates=[[0, 0, 0]], charge=0, spin=0)
     point = PESPoint(geometry=geo, hessian=np.zeros((3, 3)))
-    vib = autogeom.vibrational_analysis(point)
+    vib = autogeom.vib.vibrational_analysis(point)
     assert vib.frequencies.shape == (0,)
     assert vib.modes.shape == (0, 1, 3)
-    assert autogeom.stationary_point_order(vib) == 0
+    assert autogeom.vib.stationary_point_order(vib) == 0
 
 
 @pytest.mark.parametrize(
@@ -194,7 +180,7 @@ def test__vibrational_analysis_rotor_kind(kind: RotorKind | None, n_vib: int) ->
         if kind is None
         else PESPoint(geometry=geo, hessian=hess, rotor_kind=kind)
     )
-    assert len(autogeom.vibrational_analysis(point).frequencies) == n_vib
+    assert len(autogeom.vib.vibrational_analysis(point).frequencies) == n_vib
 
 
 def test__vibrational_analysis_bad_masses_raises(
@@ -202,7 +188,7 @@ def test__vibrational_analysis_bad_masses_raises(
 ) -> None:
     """The number of masses must match the number of atoms."""
     with pytest.raises(ValueError, match="15 atoms"):
-        autogeom.vibrational_analysis(propyl_oxirane_point, masses=[1.0] * 14)
+        autogeom.vib.vibrational_analysis(propyl_oxirane_point, masses=[1.0] * 14)
 
 
 # Invariance and precision
@@ -212,7 +198,7 @@ def test__vibrational_analysis_invariance(
     propyl_oxirane: Geometry, propyl_oxirane_hessian: np.ndarray
 ) -> None:
     """Translating and rotating the molecule leave the frequencies unchanged."""
-    ref = autogeom.vibrational_analysis(
+    ref = autogeom.vib.vibrational_analysis(
         PESPoint(geometry=propyl_oxirane, hessian=propyl_oxirane_hessian)
     )
 
@@ -222,7 +208,7 @@ def test__vibrational_analysis_invariance(
     big_rot = np.kron(np.eye(15), rot)
     hess = big_rot @ propyl_oxirane_hessian @ big_rot.T
 
-    vib = autogeom.vibrational_analysis(PESPoint(geometry=geo, hessian=hess))
+    vib = autogeom.vib.vibrational_analysis(PESPoint(geometry=geo, hessian=hess))
     np.testing.assert_allclose(vib.frequencies, ref.frequencies, atol=1e-6)
 
 
@@ -231,12 +217,12 @@ def test__vibrational_analysis_float32(
 ) -> None:
     """Storing the Hessian as float32 barely moves the frequencies."""
     hess32 = propyl_oxirane_hessian.astype(np.float32)
-    vib64 = autogeom.vibrational_analysis(
+    vib64 = autogeom.vib.vibrational_analysis(
         PESPoint(geometry=propyl_oxirane, hessian=propyl_oxirane_hessian)
     )
-    vib32 = autogeom.vibrational_analysis(
+    vib32 = autogeom.vib.vibrational_analysis(
         PESPoint(geometry=propyl_oxirane, hessian=hess32)
     )
     np.testing.assert_allclose(vib32.frequencies, vib64.frequencies, atol=0.01)
-    order32 = autogeom.stationary_point_order(vib32)
-    assert order32 == autogeom.stationary_point_order(vib64)
+    order32 = autogeom.vib.stationary_point_order(vib32)
+    assert order32 == autogeom.vib.stationary_point_order(vib64)

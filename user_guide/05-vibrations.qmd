@@ -5,7 +5,7 @@ guide-section: "User Guide"
 
 # Vibrations
 
-autogeom computes harmonic frequencies and normal modes from a Cartesian
+`autogeom.vib` computes harmonic frequencies and normal modes from a Cartesian
 Hessian, with the translations and rotations projected out.
 
 ## The input: `PESPoint`
@@ -29,7 +29,7 @@ import autogeom
 
 geo = autogeom.from_xyz_file("ts.xyz", charge=0, spin=1)
 hess = np.loadtxt("ts_hessian.txt")  # e.g. from a quantum chemistry program
-point = autogeom.PESPoint(geometry=geo, hessian=hess)
+point = autogeom.vib.PESPoint(geometry=geo, hessian=hess)
 ```
 
 `PESPoint` is frozen. On construction it converts the arrays to float64
@@ -45,7 +45,7 @@ NaN and inf, and symmetrizes the Hessian.
 `rotor_kind` from its geometry, unless you pass it:
 
 ```python
-point = autogeom.PESPoint(
+point = autogeom.vib.PESPoint(
     geometry=geo, hessian=hess, rotor_kind=autogeom.RotorKind.NONLINEAR
 )
 ```
@@ -53,7 +53,7 @@ point = autogeom.PESPoint(
 ## Frequencies and modes
 
 ```python
-vib = autogeom.vibrational_analysis(point)
+vib = autogeom.vib.vibrational_analysis(point)
 vib.frequencies  # cm⁻¹, ascending; imaginary frequencies are negative
 vib.modes        # (n_vib, N, 3) Cartesian displacements, each normalized
 ```
@@ -71,13 +71,13 @@ program that uses standard atomic weights, such as ORCA:
 
 ```python
 masses = [2.014 if s == "H" else m for s, m in zip(geo.symbols, geo.masses)]
-vib_d = autogeom.vibrational_analysis(point, masses=masses)
+vib_d = autogeom.vib.vibrational_analysis(point, masses=masses)
 ```
 
 ## Stationary-point order
 
 ```python
-autogeom.stationary_point_order(vib)  # 0 for a minimum, 1 for a saddle point, ...
+autogeom.vib.stationary_point_order(vib)  # 0 for a minimum, 1 for a saddle point, ...
 ```
 
 The order counts the negative eigenvalues, with no threshold: every sign
