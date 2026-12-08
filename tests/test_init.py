@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 CODE = """
+import importlib
 import sys
 sys.modules["rdkit"] = None  # as if neither extra were installed
 sys.modules["py3Dmol"] = None
@@ -14,15 +15,19 @@ geo = autogeom.Geometry(
 )
 assert autogeom.formula(geo) == "H2"
 autogeom.adjacency_matrix(geo)
-for name, extra in [("from_smiles", "rd"), ("rd", "rd"), ("view", "view")]:
+for module, extra in [("autogeom.rd", "rd"), ("autogeom.view", "view")]:
     try:
-        func = getattr(autogeom, name)
-        if callable(func):
-            func("O")
+        importlib.import_module(module)
     except ImportError as err:
         assert f"autogeom[{extra}]" in str(err), err
     else:
-        raise AssertionError(name)
+        raise AssertionError(module)
+try:
+    autogeom.from_smiles("O")
+except ImportError as err:
+    assert "autogeom[rd]" in str(err), err
+else:
+    raise AssertionError("from_smiles")
 """
 
 

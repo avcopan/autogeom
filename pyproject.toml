@@ -22,7 +22,7 @@ requires-python = ">= 3.13"
 rd = [
     "rdkit>=2025.3.3",  # earlier releases fail to embed allenes (C=C=C)
 ]
-# Viewers: `view`, `View`, `render_svg`, `render_gif`
+# Viewers: `autogeom.view`
 view = [
     "py3dmol>=2.5",
     "xyzrender>=0.3.8",
@@ -74,9 +74,9 @@ root_package = "autogeom"
 name = "Module Layering"
 type = "layers"
 layers = [
-    "autogeom._view | autogeom._convert",
+    "autogeom.view | autogeom._convert",
     "autogeom._transform",
-    "autogeom._measure | autogeom._vib",
+    "autogeom._measure | autogeom.vib",
     "autogeom._trajectory",
     "autogeom._geometry",
     "autogeom.rd",
@@ -85,7 +85,7 @@ layers = [
 ]
 ignore_imports = [
     # `Geometry._repr_html_` imports `view` lazily to render itself in Jupyter
-    "autogeom._geometry -> autogeom._view",
+    "autogeom._geometry -> autogeom.view",
 ]
 
 # Pytest configurations

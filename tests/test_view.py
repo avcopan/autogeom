@@ -8,8 +8,9 @@ import pytest
 
 pytest.importorskip("py3Dmol")
 
-from autogeom import Geometry, View, render_gif, render_svg
-from autogeom import view as build_view
+from autogeom import Geometry
+from autogeom.view import View, render_gif, render_svg
+from autogeom.view import view as build_view
 
 
 @pytest.fixture

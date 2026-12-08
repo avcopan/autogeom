@@ -5,18 +5,19 @@ guide-section: "User Guide"
 
 # Visualization
 
-autogeom builds on [py3Dmol](https://3dmol.csb.pitt.edu/) for
+`autogeom.view` builds on [py3Dmol](https://3dmol.csb.pitt.edu/) for
 interactive 3D viewing (e.g. in a Jupyter notebook) and on
 [xyzrender](https://pypi.org/project/xyzrender/) for static image and
 animation output.
 
 ## Interactive viewing
 
-`autogeom.View` is a `py3Dmol.view` subclass with convenience methods for
+`autogeom.view.View` is a `py3Dmol.view` subclass with convenience methods for
 adding `Geometry` objects and annotations:
 
 ```python
-from autogeom import Geometry, View
+from autogeom import Geometry
+from autogeom.view import View
 
 water = Geometry(
     symbols=["O", "H", "H"],
@@ -36,9 +37,9 @@ In a notebook, the view renders inline; `v.show()` (inherited from
 For a one-off view without constructing a `View` yourself:
 
 ```python
-import autogeom
+from autogeom import view
 
-v = autogeom.view(water, label=True)
+v = view.view(water, label=True)
 ```
 
 ### Annotating with vectors
@@ -66,10 +67,10 @@ needing a browser or notebook, which is useful for scripts, reports, or CI
 artifacts:
 
 ```python
-import autogeom
+from autogeom import view
 
-autogeom.render_svg(water, out="water.svg")
-autogeom.render_gif(water, out="water.gif", rotation_axis="y")
+view.render_svg(water, out="water.svg")
+view.render_gif(water, out="water.gif", rotation_axis="y")
 ```
 
 Both accept `config` (an `xyzrender` `RenderConfig`, or `"default"`) and

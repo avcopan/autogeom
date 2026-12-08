@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `VibrationalAnalysis` checks that its arrays agree in the number of modes and atoms, and `PESPoint` that its Hessian is square and its gradient has shape ``(N, 3)``, through `autogeom.types`.
 - The minimum Pydantic version is 2.11.
 
+- **Breaking:** the public layout is a core root plus topic submodules. The root keeps `Geometry` and the everyday functions on it (xyz I/O, measurements, transforms, the SMILES and InChI conversions, `rotor_kind`). The viewers move to the public submodule `autogeom.view` (`View`, `view`, `render_svg`, `render_gif`), and vibrational analysis to `autogeom.vib` (`PESPoint`, `VibrationalAnalysis`, `vibrational_analysis`, `stationary_point_order`); they are no longer at the root. The root no longer imports `autogeom.rd`: write `from autogeom import rd`.
+
 ### Removed
 - **Breaking:** `autogeom.types.FloatArrayField` and `autogeom.types.CoordinatesField`. Use `Annotated[FloatArray, Shape(...)]` and `Coordinates`.
 

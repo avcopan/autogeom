@@ -387,6 +387,8 @@ reference:
     contents:
       - center_of_mass
       - inertia_tensor
+      - rotor_kind
+      - RotorKind
       - principal_axes
       - distance_matrix
       - adjacency_matrix
@@ -422,13 +424,6 @@ reference:
       - rdkit_mol
       - from_rdkit_mol
 
-  - title: "Visualization"
-    desc: "Interactive views and rendered images"
-    contents:
-      - View
-      - view
-      - render_svg
-      - render_gif
 
   - title: "Exceptions and units"
     desc: "Errors raised by the package, and its unit registry"
@@ -438,8 +433,24 @@ reference:
       - ElementNotFoundError
       - ureg
 
+  - title: "Vibrational analysis"
+    desc: "`autogeom.vib`: normal modes and frequencies from a Cartesian Hessian"
+    contents:
+      - vib.PESPoint
+      - vib.VibrationalAnalysis
+      - vib.vibrational_analysis
+      - vib.stationary_point_order
+
+  - title: "Visualization"
+    desc: "`autogeom.view`: interactive views and rendered images (`autogeom[view]`)"
+    contents:
+      - view.View
+      - view.view
+      - view.render_svg
+      - view.render_gif
+
   - title: "RDKit molecules"
-    desc: "`autogeom.rd`: functions on RDKit `Mol` objects, which never see a `Geometry`"
+    desc: "`autogeom.rd`: functions on RDKit `Mol` objects, which never see a `Geometry` (`autogeom[rd]`)"
     contents:
       - rd.from_smiles
       - rd.smiles

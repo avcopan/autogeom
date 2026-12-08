@@ -68,7 +68,7 @@ mol = autogeom.rdkit_mol(ethanol)  # rdkit.Chem.Mol
 ### Visualization
 
 ```python
-from autogeom import View
+from autogeom.view import View
 
 # Visualization (e.g. in a Jupyter notebook)
 view = View()
