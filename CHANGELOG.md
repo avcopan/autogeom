@@ -16,7 +16,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Geometry` is a `Shaped` model: `symbols` (`Len(N)`) and `coordinates` (`Shape(N, 3)`, `Units("angstrom")`) share the dim `N`. A mismatch raises a `ShapeError` ("Dimension 'N' is 3 in 'symbols' but 2 in 'coordinates'") instead of the old "does not match" message.
 - Under `validate_assignment`, a `Shaped` model keeps its old value when an assignment fails a dim check.
 - The minimum Pydantic version is 2.11.
-
 - **Breaking:** the public layout is a core root plus topic submodules. The root keeps `Geometry` and the everyday functions on it (xyz I/O, measurements, transforms, the SMILES and InChI conversions, `rotor_kind`). The viewers move to the public submodule `autogeom.view` (`View`, `view`, `render_svg`, `render_gif`), and vibrational analysis to `autogeom.vib` (`PESPoint`, `VibrationalAnalysis`, `vibrational_analysis`, `stationary_point_order`); they are no longer at the root. The root no longer imports `autogeom.rd`: write `from autogeom import rd`.
 
 ### Removed
