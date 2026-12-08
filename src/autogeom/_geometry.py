@@ -121,9 +121,12 @@ class Geometry(BaseModel):
     __str__ = __repr__
 
     def _repr_html_(self) -> str | None:
-        """Render the geometry inline in Jupyter."""
+        """Render the geometry inline in Jupyter, if `autogeom[view]` is installed."""
         # Imported here, since `_view` builds on this module
-        from ._view import view  # noqa: PLC0415
+        try:
+            from ._view import view  # noqa: PLC0415
+        except ImportError:
+            return None
 
         return view(self, label=True)._repr_html_()
 

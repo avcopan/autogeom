@@ -1,12 +1,16 @@
-"""InChI, SMILES, and formula conversion tests."""
+"""RDKit, InChI, SMILES, and formula conversion tests."""
 
 from collections.abc import Callable
 
 import numpy as np
 import pytest
 
+pytest.importorskip("rdkit")
+
+from rdkit import Chem
+
 import autogeom
-from autogeom import Geometry
+from autogeom import Geometry, rd
 
 
 def test__inchi_roundtrip() -> None:
@@ -80,3 +84,51 @@ def test__formula_hill_order(symbols: list[str], expected: str) -> None:
         symbols=symbols, coordinates=np.eye(natms, 3), charge=0, spin=nelec % 2
     )
     assert autogeom.formula(geo) == expected
+
+
+# RDKit conversion (C/H/O perception is covered in test_geom_to_mol.py)
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    [
+        "C[N+](=O)[O-]",
+        "[NH4+]",
+        "CS(C)=O",
+        "O=[N][O]",
+        "[NH3+]CC(=O)[O-]",
+        "F[C@H](Cl)Br",
+    ],
+)
+def test__rdkit_mol_perceives_structure(smiles: str) -> None:
+    """Test that heteroatom bond orders, charges, radicals, and stereo roundtrip."""
+    geo = autogeom.from_rdkit_mol(rd.from_smiles(smiles, with_coords=True))
+    mol = autogeom.rdkit_mol(geo)
+
+    expected = Chem.MolToSmiles(Chem.MolFromSmiles(smiles))
+    assert Chem.MolToSmiles(Chem.RemoveHs(mol)) == expected
+    assert rd.charge(mol) == geo.charge
+    assert rd.spin(mol) == geo.spin
+
+
+def test__from_rdkit_mol_without_coordinates() -> None:
+    """Test that Geometry is built from an rdkit Mol missing coordinates."""
+    mol = rd.from_smiles("O", with_coords=False)
+    assert not rd.has_coordinates(mol)
+
+    geo = autogeom.from_rdkit_mol(mol)
+    assert sorted(geo.symbols) == ["H", "H", "O"]
+    assert geo.coordinates.shape == (3, 3)
+
+
+def test__from_rdkit_mol_with_coordinates() -> None:
+    """Test that Geometry is built from an rdkit Mol that already has coordinates."""
+    mol = rd.from_smiles("O", with_coords=True)
+    assert rd.has_coordinates(mol)
+    original_coords = rd.coordinates(mol)
+
+    geo = autogeom.from_rdkit_mol(mol)
+    assert sorted(geo.symbols) == ["H", "H", "O"]
+    sorted_geo_coords = np.sort(geo.coordinates, axis=0)
+    sorted_original_coords = np.sort(original_coords, axis=0)
+    assert np.allclose(sorted_geo_coords, sorted_original_coords)

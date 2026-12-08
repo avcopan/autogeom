@@ -78,7 +78,8 @@ omit it to get the rendered result back without writing a file; the result
 also displays inline automatically in a notebook.
 
 :::{.callout-note}
-`render_svg` and `render_gif` need xyzrender, which is only on PyPI.
+py3Dmol and xyzrender are the optional extra `autogeom[view]`.
+xyzrender is only on PyPI, so a Pixi workspace adds it with `pixi add --pypi xyzrender`.
 See [Installation](../user-guide/installation.qmd).
 :::
 

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("py3Dmol")
+
 from autogeom import Geometry, View, render_gif, render_svg
 from autogeom import view as build_view
 

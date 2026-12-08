@@ -21,6 +21,7 @@ The project follows the [copier-pixi-python](https://github.com/avcopan/copier-p
 |---|---|
 | `pixi run test` | Run the tests, including the doctests in `src/` |
 | `pixi run test-lowest` | Run the tests with the lowest dependency versions allowed by `pyproject.toml` |
+| `pixi run -e test-core test` | Run the tests without the optional extras (`rd`, `view`) |
 | `pixi run pre-commit` | Run every check that runs on commit: format, lint, types, import contracts, both test runs, and a clean-tree check |
 | `pixi run pre-commit-check` | The same, without the tests |
 | `pixi run docs-preview` | Build and preview the documentation site |
@@ -81,8 +82,9 @@ Bridge modules know only their external library: `autogeom.rd` deals only in RDK
 The conversions themselves, such as `rdkit_mol()` and `from_rdkit_mol()`, live above the bridge, in `_convert.py`.
 Other packages, such as autostorage, call these conversions rather than reimplementing them.
 
-This works for libraries autogeom depends on anyway, like RDKit.
-For a library that is heavy or optional, import it lazily inside the function that needs it, as `render_svg` does with xyzrender.
+RDKit and the viewers are optional extras (`autogeom[rd]`, `autogeom[view]`), so the core must import without them.
+`autogeom.rd` and `_view` are loaded on first use (through `__getattr__` in `__init__.py`) and raise an `ImportError` naming their extra; other modules import `rd` inside the functions that need it.
+A new heavy dependency goes in an extra the same way, and its tests start with `pytest.importorskip`, so that `pixi run -e test-core test` (the core without the extras) still passes.
 
 ### Element data
 

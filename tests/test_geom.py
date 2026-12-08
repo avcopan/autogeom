@@ -1,4 +1,4 @@
-"""Geometry tests: model, I/O, rdkit conversion, analysis, and transforms."""
+"""Geometry tests: model, I/O, analysis, and transforms."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,11 +6,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 from pydantic import ValidationError
-from rdkit import Chem
 from scipy.spatial.transform import Rotation
 
 import autogeom
-from autogeom import Geometry, XYZFormatError, rd, ureg
+from autogeom import Geometry, XYZFormatError, ureg
 
 # Model
 
@@ -239,54 +238,6 @@ def test__xyz_trajectory_block_comment_count_raises(water: Geometry) -> None:
         autogeom.xyz_trajectory_block([water], comments=["a", "b"])
 
 
-# RDKit conversion (C/H/O perception is covered in test_geom_to_mol.py)
-
-
-@pytest.mark.parametrize(
-    "smiles",
-    [
-        "C[N+](=O)[O-]",
-        "[NH4+]",
-        "CS(C)=O",
-        "O=[N][O]",
-        "[NH3+]CC(=O)[O-]",
-        "F[C@H](Cl)Br",
-    ],
-)
-def test__rdkit_mol_perceives_structure(smiles: str) -> None:
-    """Test that heteroatom bond orders, charges, radicals, and stereo roundtrip."""
-    geo = autogeom.from_rdkit_mol(rd.from_smiles(smiles, with_coords=True))
-    mol = autogeom.rdkit_mol(geo)
-
-    expected = Chem.MolToSmiles(Chem.MolFromSmiles(smiles))
-    assert Chem.MolToSmiles(Chem.RemoveHs(mol)) == expected
-    assert rd.charge(mol) == geo.charge
-    assert rd.spin(mol) == geo.spin
-
-
-def test__from_rdkit_mol_without_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol missing coordinates."""
-    mol = rd.from_smiles("O", with_coords=False)
-    assert not rd.has_coordinates(mol)
-
-    geo = autogeom.from_rdkit_mol(mol)
-    assert sorted(geo.symbols) == ["H", "H", "O"]
-    assert geo.coordinates.shape == (3, 3)
-
-
-def test__from_rdkit_mol_with_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol that already has coordinates."""
-    mol = rd.from_smiles("O", with_coords=True)
-    assert rd.has_coordinates(mol)
-    original_coords = rd.coordinates(mol)
-
-    geo = autogeom.from_rdkit_mol(mol)
-    assert sorted(geo.symbols) == ["H", "H", "O"]
-    sorted_geo_coords = np.sort(geo.coordinates, axis=0)
-    sorted_original_coords = np.sort(original_coords, axis=0)
-    assert np.allclose(sorted_geo_coords, sorted_original_coords)
-
-
 # Analysis
 
 
@@ -346,6 +297,7 @@ def test__adjacency_matrix_flood_fill() -> None:
 
 def test__adjacency_matrix_flood_fill_unconnectable() -> None:
     """Test that flood fill terminates when valence caps prevent connection."""
+    pytest.importorskip("rdkit")  # valence caps come from RDKit
     two_h2 = Geometry(
         symbols=["H", "H", "H", "H"],
         coordinates=[[0, 0, 0], [0, 0, 0.74], [0, 0, 5], [0, 0, 5.74]],
@@ -359,6 +311,7 @@ def test__adjacency_matrix_flood_fill_unconnectable() -> None:
 
 def test__adjacency_matrix_enforce_valence_order_independent() -> None:
     """Test that valence enforcement keeps the closest bonds for any atom order."""
+    pytest.importorskip("rdkit")  # valence caps come from RDKit
     # H3 chain with a short and a long H-H contact: only the short bond survives
     h3 = Geometry(
         symbols=["H", "H", "H", "H"],
@@ -411,7 +364,8 @@ def test__dihedrals(peroxide: Geometry) -> None:
 
 def test__internal_coordinates_counts() -> None:
     """Test bond/angle/dihedral counts for propane, including the empty case."""
-    propane = autogeom.from_rdkit_mol(rd.from_smiles("CCC", with_coords=True))
+    pytest.importorskip("rdkit")
+    propane = autogeom.from_smiles("CCC")
     amat = autogeom.adjacency_matrix(propane)
     assert autogeom.bonds(propane, amat).shape == (10, 3)
     # Angles: 6 at each of the three carbons (4 neighbors each, choose 2)

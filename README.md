@@ -15,18 +15,20 @@ autogeom continues the `Geometry` part of [automol](https://github.com/avcopan/a
 ## Installation
 
 autogeom requires Python 3.13 or later.
-With [Pixi](https://pixi.sh), add it from the [`avcopan/automech`](https://prefix.dev/channels/avcopan/automech) channel on prefix.dev:
+The core needs only NumPy, SciPy, Pydantic, pint, and pyparsing; RDKit and the viewers are optional extras, `rd` (RDKit, for the conversions) and `view` (py3Dmol and xyzrender):
+
+```bash
+pip install "autogeom[rd,view]"  # or: uv add "autogeom[rd,view]"
+```
+
+With [Pixi](https://pixi.sh), add it from the [`avcopan/automech`](https://prefix.dev/channels/avcopan/automech) channel on prefix.dev.
+The conda package is the core only, so add the extras' dependencies yourself:
 
 ```bash
 pixi workspace channel add https://repo.prefix.dev/avcopan/automech
 pixi add autogeom
-pixi add --pypi xyzrender  # optional: only on PyPI, needed for render_svg/render_gif
-```
-
-Or install it from PyPI, which includes xyzrender:
-
-```bash
-pip install autogeom  # or: uv add autogeom
+pixi add rdkit py3dmol      # optional: conversions and interactive viewing
+pixi add --pypi xyzrender   # optional: only on PyPI, needed for render_svg/render_gif
 ```
 
 For local development, see [Contributing](https://github.com/avcopan/autogeom/blob/main/CONTRIBUTING.md).

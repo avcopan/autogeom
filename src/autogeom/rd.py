@@ -7,14 +7,19 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import ArrayLike
-from rdkit import Chem
-from rdkit.Chem import Descriptors, Mol, rdDetermineBonds
-from rdkit.Chem.rdDistGeom import EmbedMolecule
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from . import element
 from .exc import GeometryConversionError
 from .types import FloatArray
+
+try:
+    from rdkit import Chem
+    from rdkit.Chem import Descriptors, Mol, rdDetermineBonds
+    from rdkit.Chem.rdDistGeom import EmbedMolecule
+except ImportError as err:
+    msg = "autogeom.rd needs RDKit: install `autogeom[rd]`."
+    raise ImportError(msg) from err
 
 __all__ = [
     "EMBED_SEED",

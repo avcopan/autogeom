@@ -4,6 +4,9 @@ import math
 
 import numpy as np
 import pytest
+
+pytest.importorskip("rdkit")
+
 from rdkit import Chem
 from rdkit.Chem import Mol
 

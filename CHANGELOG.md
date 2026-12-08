@@ -8,8 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `autogeom.types`: shape-checked array fields, moved from ktdata. `Annotated[FloatArray, Shape(N, 3)]` converts input to float64, serializes to nested lists, and checks the shape; named dims (a `TypeVar` or a string) agree within an array and, in a `Shaped` model, across its fields; `Len(N)` ties a sequence's length to them. Also `IntArray`, `ShapeError`, and `Dim`.
 - `autogeom.types.Coordinates`: the ``(N, 3)`` coordinates in Angstroms that `pint` quantities are converted to, as in `Geometry`.
+- A `test-core` Pixi environment and CI job that test the core without the extras.
 
 ### Changed
+- **Breaking:** RDKit and the viewers are optional extras. `autogeom[rd]` adds RDKit, for `autogeom.rd` and the conversions (`from_smiles`, `from_inchi`, `smiles`, `inchi`, `rdkit_mol`, `from_rdkit_mol`) and `adjacency_matrix(..., enforce_valence=True)`. `autogeom[view]` adds py3Dmol and xyzrender, for `view`, `View`, `render_svg`, and `render_gif`. A plain install needs only NumPy, SciPy, Pydantic, pint, and pyparsing, and `import autogeom` works without the extras; a function that needs a missing one raises an `ImportError` naming it. The conda package is the core only.
 - `VibrationalAnalysis` checks that its arrays agree in the number of modes and atoms, and `PESPoint` that its Hessian is square and its gradient has shape ``(N, 3)``, through `autogeom.types`.
 - The minimum Pydantic version is 2.11.
 

@@ -2,7 +2,10 @@
 
 __version__ = "0.0.6"
 
-from . import element, rd, types
+import importlib
+from typing import TYPE_CHECKING
+
+from . import element, types
 from ._convert import (
     formula,
     from_inchi,
@@ -63,9 +66,33 @@ from ._vib import (
     stationary_point_order,
     vibrational_analysis,
 )
-from ._view import View, render_gif, render_svg, view
 from .exc import ElementNotFoundError, GeometryConversionError, XYZFormatError
 from .units import ureg
+
+if TYPE_CHECKING:
+    from . import rd
+    from ._view import View, render_gif, render_svg, view
+
+# Loaded on first use, since they need the optional extras: `rd` needs RDKit
+# (`autogeom[rd]`), and the viewers need py3Dmol (`autogeom[view]`)
+_LAZY = {
+    "rd": ("autogeom.rd", None),
+    "View": ("autogeom._view", "View"),
+    "render_gif": ("autogeom._view", "render_gif"),
+    "render_svg": ("autogeom._view", "render_svg"),
+    "view": ("autogeom._view", "view"),
+}
+
+
+def __getattr__(name: str) -> object:
+    """Import `rd` and the viewers on first use."""
+    if name not in _LAZY:
+        msg = f"module 'autogeom' has no attribute {name!r}"
+        raise AttributeError(msg)
+    module_name, attr = _LAZY[name]
+    module = importlib.import_module(module_name)
+    return module if attr is None else getattr(module, attr)
+
 
 __all__ = [
     "ElementNotFoundError",

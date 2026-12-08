@@ -28,8 +28,9 @@ jobs:
       fail-fast: false  # report results for every environment
       matrix:
         # test: highest compatible dependency versions
+        # test-core: without the optional extras (rd, view)
         # test-lowest: lowest versions allowed by the lower bounds
-        environment: [test, test-lowest]
+        environment: [test, test-core, test-lowest]
 
     steps:
       - uses: actions/checkout@v6

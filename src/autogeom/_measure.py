@@ -8,7 +8,6 @@ from scipy import spatial
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial.transform import Rotation
 
-from . import rd
 from ._geometry import Geometry
 from .types import FloatArray
 
@@ -113,7 +112,12 @@ def adjacency_matrix(
     order = np.argsort(ratios, kind="stable")
     iu, ju, ratios = iu[order], ju[order], ratios[order]
 
-    max_bonds = [rd.max_bond_count(s) for s in geo.symbols] if enforce_valence else None
+    max_bonds: list[float] | None = None
+    if enforce_valence:
+        # Imported here, since RDKit is optional (`autogeom[rd]`)
+        from . import rd  # noqa: PLC0415
+
+        max_bonds = [rd.max_bond_count(s) for s in geo.symbols]
 
     while True:
         amat = np.zeros((natms, natms), dtype=int)
