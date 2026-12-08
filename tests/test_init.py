@@ -9,6 +9,7 @@ import sys
 sys.modules["rdkit"] = None  # as if neither extra were installed
 sys.modules["py3Dmol"] = None
 import autogeom
+assert "xyzrender" not in sys.modules  # only on PyPI, so imported lazily
 
 geo = autogeom.Geometry(
     symbols=["H", "H"], coordinates=[[0, 0, 0], [0, 0, 0.74]], charge=0, spin=0

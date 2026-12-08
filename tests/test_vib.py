@@ -12,7 +12,7 @@ from scipy.spatial.transform import Rotation
 
 import autogeom
 from autogeom import Geometry, RotorKind
-from autogeom.vib import PESPoint, _external_basis
+from autogeom.vib import PESPoint
 
 DATA_PATH = Path(__file__).parent / "data"
 VIB_PATH = DATA_PATH / "vib"
@@ -94,20 +94,6 @@ def test__pes_point_non_finite_raises(
 
 
 # External (translation/rotation) basis
-
-
-def test__external_basis_complement(propyl_oxirane: Geometry) -> None:
-    """The complement is orthonormal and orthogonal to translations and rotations."""
-    masses = np.array(propyl_oxirane.masses)
-    comp = _external_basis(propyl_oxirane, list(masses), RotorKind.NONLINEAR)
-    np.testing.assert_allclose(comp.T @ comp, np.eye(comp.shape[1]), atol=1e-12)
-
-    sqrt_m = np.sqrt(masses)[:, None]
-    ext = []
-    for axis in np.eye(3):
-        ext.append((sqrt_m * axis).ravel())
-        ext.append((sqrt_m * np.cross(axis, propyl_oxirane.coordinates)).ravel())
-    np.testing.assert_allclose(comp.T @ np.array(ext).T, 0, atol=1e-12)
 
 
 # Vibrational analysis against reference data

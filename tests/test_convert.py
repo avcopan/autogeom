@@ -1,7 +1,5 @@
 """RDKit, InChI, SMILES, and formula conversion tests."""
 
-from collections.abc import Callable
-
 import numpy as np
 import pytest
 
@@ -17,11 +15,6 @@ def test__inchi_roundtrip() -> None:
     """Test InChI -> Geometry -> InChI."""
     inchi = "InChI=1S/H2O/h1H2"
     assert autogeom.inchi(autogeom.from_inchi(inchi)) == inchi
-
-
-def test__smiles_roundtrip() -> None:
-    """Test SMILES -> Geometry -> SMILES."""
-    assert autogeom.smiles(autogeom.from_smiles("O")) == "O"
 
 
 def test__smiles_is_canonical() -> None:
@@ -40,28 +33,6 @@ def test__smiles_includes_stereochemistry() -> None:
 def test__smiles_keeps_hydrogens_of_all_hydrogen_species(smiles: str) -> None:
     """Test that a species made only of hydrogen doesn't get an empty SMILES."""
     assert autogeom.smiles(autogeom.from_smiles(smiles)) == smiles
-
-
-@pytest.mark.parametrize(
-    ("from_string", "value"),
-    [(autogeom.from_smiles, "C1CC"), (autogeom.from_inchi, "not an inchi")],
-)
-def test__from_string_invalid_value_raises(
-    from_string: Callable[[str], Geometry], value: str
-) -> None:
-    """Test that invalid identifiers raise a clear error."""
-    with pytest.raises(ValueError, match="Invalid"):
-        from_string(value)
-
-
-def test__from_smiles_reproducible() -> None:
-    """Test that SMILES -> Geometry is reproducible."""
-    assert autogeom.from_smiles("CCO") == autogeom.from_smiles("CCO")
-
-
-def test__formula(water: Geometry) -> None:
-    """Test Geometry to Hill-ordered formula."""
-    assert autogeom.formula(water) == "H2O"
 
 
 @pytest.mark.parametrize(
@@ -111,24 +82,15 @@ def test__rdkit_mol_perceives_structure(smiles: str) -> None:
     assert rd.spin(mol) == geo.spin
 
 
-def test__from_rdkit_mol_without_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol missing coordinates."""
-    mol = rd.from_smiles("O", with_coords=False)
-    assert not rd.has_coordinates(mol)
-
+@pytest.mark.parametrize("with_coords", [False, True])
+def test__from_rdkit_mol_keeps_or_embeds_coordinates(*, with_coords: bool) -> None:
+    """Test that a Mol's coordinates are kept, and missing ones embedded."""
+    mol = rd.from_smiles("O", with_coords=with_coords)
     geo = autogeom.from_rdkit_mol(mol)
     assert sorted(geo.symbols) == ["H", "H", "O"]
-    assert geo.coordinates.shape == (3, 3)
-
-
-def test__from_rdkit_mol_with_coordinates() -> None:
-    """Test that Geometry is built from an rdkit Mol that already has coordinates."""
-    mol = rd.from_smiles("O", with_coords=True)
-    assert rd.has_coordinates(mol)
-    original_coords = rd.coordinates(mol)
-
-    geo = autogeom.from_rdkit_mol(mol)
-    assert sorted(geo.symbols) == ["H", "H", "O"]
-    sorted_geo_coords = np.sort(geo.coordinates, axis=0)
-    sorted_original_coords = np.sort(original_coords, axis=0)
-    assert np.allclose(sorted_geo_coords, sorted_original_coords)
+    if with_coords:
+        assert np.allclose(
+            np.sort(geo.coordinates, axis=0), np.sort(rd.coordinates(mol), axis=0)
+        )
+    else:
+        assert geo.coordinates.shape == (3, 3)

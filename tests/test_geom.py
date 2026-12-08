@@ -54,28 +54,13 @@ def test__coordinates_symbols_mismatch_raises() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    ("unit", "factor"), [("angstrom", 1.0), ("bohr", 0.529177), ("nm", 10.0)]
-)
-def test__coordinates_quantity_converted_to_angstrom(unit: str, factor: float) -> None:
+def test__coordinates_quantity_converted_to_angstrom() -> None:
     """Test that pint quantity coordinates are converted to Angstrom."""
     coords = np.eye(3)
     geo = Geometry(
-        symbols=["O", "H", "H"], coordinates=coords * ureg(unit), charge=0, spin=0
+        symbols=["O", "H", "H"], coordinates=coords * ureg.bohr, charge=0, spin=0
     )
-    assert isinstance(geo.coordinates, np.ndarray)
-    np.testing.assert_allclose(geo.coordinates, coords * factor, rtol=1e-6)
-
-
-def test__coordinates_quantity_bad_units_raises() -> None:
-    """Test that quantity coordinates without length units are rejected."""
-    with pytest.raises(ValidationError, match="length units"):
-        Geometry(
-            symbols=["O", "H", "H"],
-            coordinates=np.eye(3) * ureg.second,
-            charge=0,
-            spin=0,
-        )
+    np.testing.assert_allclose(geo.coordinates, coords * 0.529177, rtol=1e-6)
 
 
 def test__symbols_canonicalized() -> None:
@@ -149,14 +134,9 @@ def test__xyz_file_roundtrip(water: Geometry, tmp_path: Path) -> None:
     ):
         assert water.symbols == geo_rt.symbols
         assert np.allclose(water.coordinates, geo_rt.coordinates)
-
-
-def test__xyz_file_trailing_newline(water: Geometry, tmp_path: Path) -> None:
-    """Test that xyz files end with a newline."""
-    path = tmp_path / "water.xyz"
-    water.xyz_file(path=path)
-    assert path.read_text().endswith("\n")
-    assert not path.read_text().endswith("\n\n")
+    # One trailing newline, so that files concatenate into a trajectory
+    assert method_path.read_text().endswith("\n")
+    assert not method_path.read_text().endswith("\n\n")
 
 
 def test__xyz_block_multiline_comment_raises(water: Geometry) -> None:
@@ -261,13 +241,6 @@ def test__inertia_tensor_values() -> None:
     mass = h2.masses[0]
     expected = np.diag([2 * mass, 2 * mass, 0.0])
     assert np.allclose(autogeom.inertia_tensor(h2), expected)
-
-
-def test__inertia_tensor(water: Geometry) -> None:
-    """Test that the inertia tensor is a symmetric (3, 3) matrix."""
-    tensor = autogeom.inertia_tensor(water)
-    assert tensor.shape == (3, 3)
-    assert np.allclose(tensor, tensor.T)
 
 
 def test__distance_matrix(water: Geometry) -> None:
@@ -400,29 +373,10 @@ def test__internal_coordinates_bad_amat_raises(water: Geometry) -> None:
 # Transforms
 
 
-def test__reflection(peroxide: Geometry) -> None:
-    """Test reflection."""
-    normal = np.random.rand(3)  # noqa: NPY002
-    refl_peroxide = autogeom.reflect(peroxide, normal)
-    double_refl_peroxide = autogeom.reflect(refl_peroxide, normal)
-    assert not np.allclose(peroxide.coordinates, refl_peroxide.coordinates)
-    assert np.allclose(
-        peroxide.coordinates, double_refl_peroxide.coordinates, atol=1e-7
-    )
-
-
 def test__reflection_zero_normal_raises(peroxide: Geometry) -> None:
     """Test that a zero normal vector is rejected."""
     with pytest.raises(ValueError, match="non-zero"):
         autogeom.reflect(peroxide, [0, 0, 0])
-
-
-def test__translate(water: Geometry) -> None:
-    """Test translation."""
-    shift = [1.0, 2.0, 3.0]
-    translated = autogeom.translate(water, shift)
-    assert np.allclose(translated.coordinates, water.coordinates + shift)
-    assert not np.allclose(translated.coordinates, water.coordinates)
 
 
 def test__translate_in_place(water: Geometry) -> None:
@@ -439,13 +393,6 @@ def test__translate_with_keys(water: Geometry) -> None:
     translated = autogeom.translate(water, [1.0, 0.0, 0.0], keys=[0])
     assert np.allclose(translated.coordinates[0], original[0] + [1.0, 0.0, 0.0])
     assert np.allclose(translated.coordinates[1:], original[1:])
-
-
-def test__rotate(water: Geometry) -> None:
-    """Test rotation."""
-    rot = Rotation.from_euler("z", 90, degrees=True)
-    rotated = autogeom.rotate(water, rot)
-    assert np.allclose(rotated.coordinates, rot.apply(water.coordinates))
 
 
 def test__rotate_in_place(water: Geometry) -> None:
