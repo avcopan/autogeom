@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.0.7] - 2026-12-08
 ### Added
 - `autogeom.types`: shape-checked array fields, moved from ktdata. `Annotated[FloatArray, Shape(N, 3)]` converts input to float64, serializes to nested lists, and checks the shape; named dims (a `TypeVar` or a string) agree within an array and, in a `Shaped` model, across its fields; `Len(N)` ties a sequence's length to them. Also `IntArray`, `ShapeError`, and `Dim`.
 - `autogeom.types.Units`: a field's unit, e.g. `Annotated[FloatArray, Shape(N, 3), Units("angstrom")]` or `Annotated[float, Units("hartree")]`. A `pint` quantity is converted to it (one with other dimensions raises), and a plain value is taken to be in it already. It composes with `Shape` in either order.
