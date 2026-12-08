@@ -12,7 +12,7 @@ from pyparsing import pyparsing_common as ppc
 
 from . import element
 from .exc import ElementNotFoundError, XYZFormatError
-from .types import CoordinatesField, FloatArray
+from .types import Coordinates, FloatArray
 
 __all__ = [
     "Geometry",
@@ -53,10 +53,10 @@ class Geometry(BaseModel):
         3
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True, validate_assignment=True)
+    model_config = ConfigDict(validate_assignment=True)
 
     symbols: list[str]
-    coordinates: CoordinatesField
+    coordinates: Coordinates
     charge: int
     spin: int
 

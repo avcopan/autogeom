@@ -50,7 +50,7 @@ def _co2(bend: float = 0.0) -> Geometry:
 
 @pytest.mark.parametrize(
     ("field", "shape", "match"),
-    [("hessian", (44, 44), "Hessian shape"), ("gradient", (45,), "Gradient shape")],
+    [("hessian", (44, 44), "Hessian shape"), ("gradient", (14, 3), "Gradient shape")],
 )
 def test__pes_point_bad_shape_raises(
     propyl_oxirane: Geometry,

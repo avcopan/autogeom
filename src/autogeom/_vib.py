@@ -1,13 +1,13 @@
 """Vibrational analysis from a Cartesian Hessian."""
 
 from collections.abc import Sequence
-from typing import Self
+from typing import Annotated, Self
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ._geometry import Geometry, RotorKind, rotor_kind
-from .types import FloatArray, FloatArrayField
+from .types import FloatArray, Shape, Shaped
 from .units import ureg
 
 _FREQ_FACTOR = np.sqrt((1 * ureg.hartree / ureg.bohr**2 / ureg.amu).m_as("1/s**2")) / (
@@ -28,11 +28,11 @@ class PESPoint(BaseModel):
             projected out. The default is `rotor_kind` of the geometry.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
     geometry: Geometry
-    hessian: FloatArrayField
-    gradient: FloatArrayField | None = None
+    hessian: Annotated[FloatArray, Shape("3N", "3N")]
+    gradient: Annotated[FloatArray, Shape("N", 3)] | None = None
     energy: float | None = None
     rotor_kind: RotorKind = Field(
         default_factory=lambda data: rotor_kind(data["geometry"])
@@ -64,7 +64,7 @@ class PESPoint(BaseModel):
         return self
 
 
-class VibrationalAnalysis(BaseModel):
+class VibrationalAnalysis(Shaped, frozen=True):
     """Normal modes of the Hessian, with translations and rotations projected out.
 
     Attributes:
@@ -76,12 +76,10 @@ class VibrationalAnalysis(BaseModel):
             mass-weighted Hessian, one per row.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
-
-    frequencies: FloatArrayField
-    eigenvalues: FloatArrayField
-    modes: FloatArrayField
-    eigenvectors: FloatArrayField
+    frequencies: Annotated[FloatArray, Shape("n_vib")]
+    eigenvalues: Annotated[FloatArray, Shape("n_vib")]
+    modes: Annotated[FloatArray, Shape("n_vib", "N", 3)]
+    eigenvectors: Annotated[FloatArray, Shape("n_vib", "3N")]
 
 
 def _external_basis(

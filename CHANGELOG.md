@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- `autogeom.types`: shape-checked array fields, moved from ktdata. `Annotated[FloatArray, Shape(N, 3)]` converts input to float64, serializes to nested lists, and checks the shape; named dims (a `TypeVar` or a string) agree within an array and, in a `Shaped` model, across its fields; `Len(N)` ties a sequence's length to them. Also `IntArray`, `ShapeError`, and `Dim`.
+- `autogeom.types.Coordinates`: the ``(N, 3)`` coordinates in Angstroms that `pint` quantities are converted to, as in `Geometry`.
+
+### Changed
+- `VibrationalAnalysis` checks that its arrays agree in the number of modes and atoms, and `PESPoint` that its Hessian is square and its gradient has shape ``(N, 3)``, through `autogeom.types`.
+- The minimum Pydantic version is 2.11.
+
+### Removed
+- **Breaking:** `autogeom.types.FloatArrayField` and `autogeom.types.CoordinatesField`. Use `Annotated[FloatArray, Shape(...)]` and `Coordinates`.
 
 ## [0.0.6] - 2026-11-30
 ### Fixed

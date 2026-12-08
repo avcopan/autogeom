@@ -481,11 +481,16 @@ reference:
       - element.bonding_capacity
 
   - title: "Types"
-    desc: "`autogeom.types`: array types and Pydantic fields"
+    desc: "`autogeom.types`: array types and shape checks for Pydantic models"
     contents:
       - types.FloatArray
-      - types.FloatArrayField
-      - types.CoordinatesField
+      - types.IntArray
+      - types.Coordinates
+      - types.Shape
+      - types.Len
+      - types.Shaped
+      - types.ShapeError
+      - types.Dim
 
 # Inline Methods
 # --------------
