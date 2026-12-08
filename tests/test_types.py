@@ -4,9 +4,10 @@ from typing import Annotated, TypeVar
 
 import numpy as np
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from autogeom.types import Dim, FloatArray, Shape, Shaped, ShapeError
+from autogeom import ureg
+from autogeom.types import Dim, FloatArray, Shape, Shaped, ShapeError, Units
 
 N = TypeVar("N", bound=int)
 
@@ -60,3 +61,38 @@ def test_shaped_rejects_a_named_dim_that_differs_between_fields() -> None:
     _Model(a=np.zeros((2, 3)), b=np.zeros((3, 3)))  # without Shaped, each field alone
     with pytest.raises(ValidationError):
         _ShapedModel(a=np.zeros((2, 3)), b=np.zeros((3, 3)))
+
+
+class _UnitsModel(BaseModel):
+    after: Annotated[FloatArray, Shape(N, 3), Units("angstrom")]
+    before: Annotated[FloatArray, Units("angstrom"), Shape(N, 3)]
+    energy: Annotated[float, Units("hartree")] = 0.0
+
+
+def test_units_converts_quantities_in_either_order_with_shape() -> None:
+    """A quantity is converted and still shape-checked, whichever marker is first."""
+    bohr = ureg.Quantity(np.eye(3)[:1], "bohr")
+    inputs = {"after": bohr, "before": bohr}
+    model = _UnitsModel.model_validate({**inputs, "energy": ureg.Quantity(1, "eV")})
+    assert model.after[0, 0] == model.before[0, 0] == pytest.approx(0.529177, 1e-5)
+    assert model.energy == pytest.approx(0.0367493, 1e-5)
+    assert model.model_dump()["after"] == model.after.tolist()
+    for field in inputs:
+        with pytest.raises(ValidationError, match="length units"):
+            _UnitsModel.model_validate({**inputs, field: ureg.Quantity(1, "s")})
+        with pytest.raises(ValidationError, match="Expected Shape"):
+            _UnitsModel.model_validate({**inputs, field: np.zeros((1, 2))})
+
+
+def test_shaped_keeps_the_old_value_after_a_failed_assignment() -> None:
+    """Under ``validate_assignment``, a dim mismatch leaves the model unchanged."""
+
+    class Model(Shaped):
+        model_config = ConfigDict(validate_assignment=True)
+        a: Annotated[FloatArray, Shape(N, 3)]
+        b: Annotated[FloatArray, Shape(N, 3)]
+
+    model = Model(a=np.zeros((2, 3)), b=np.zeros((2, 3)))
+    with pytest.raises(ValidationError, match="Dimension 'N'"):
+        model.a = np.zeros((3, 3))
+    assert model.a.shape == (2, 3)

@@ -45,7 +45,7 @@ def test__rotor_kind(symbols: list[str], coords: list, kind: str) -> None:
 
 def test__coordinates_symbols_mismatch_raises() -> None:
     """Test that mismatched symbols/coordinates lengths are rejected."""
-    with pytest.raises(ValueError, match="does not match"):
+    with pytest.raises(ValueError, match="Dimension 'N'"):
         Geometry(
             symbols=["O", "H", "H"],
             coordinates=[[0, 0, 0], [1, 0, 0]],
@@ -101,8 +101,8 @@ def test__inconsistent_spin_raises(charge: int, spin: int) -> None:
 
 def test__invalid_assignment_is_rejected(water: Geometry) -> None:
     """Test that invalid assignments raise and leave the geometry unchanged."""
-    with pytest.raises(ValidationError, match="does not match"):
-        water.symbols = ["O", "H"]
+    with pytest.raises(ValidationError, match="Dimension 'N'"):
+        water.symbols = ["O", "O"]
     with pytest.raises(ValidationError, match="inconsistent"):
         water.spin = 1
     assert water.symbols == ["O", "H", "H"]

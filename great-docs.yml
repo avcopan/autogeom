@@ -496,7 +496,7 @@ reference:
     contents:
       - types.FloatArray
       - types.IntArray
-      - types.Coordinates
+      - types.Units
       - types.Shape
       - types.Len
       - types.Shaped

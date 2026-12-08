@@ -3,15 +3,14 @@
 ``Annotated[FloatArray, Shape(N, 3)]`` converts input to float64, serializes to
 nested lists and checks the shape. Named dims agree within an array and, in a
 `Shaped` model, across its fields; `Len` ties a sequence's length to them.
-`Coordinates` is the ``(N, 3)`` array in Angstroms that `pint` quantities are
-converted to.
+``Units("angstrom")`` converts a `pint` quantity to its unit.
 
 Examples:
     >>> from typing import Annotated, TypeVar
     >>> N = TypeVar("N", bound=int)
     >>> class Molecule(Shaped):
     ...     symbols: Annotated[list[str], Len(N)]
-    ...     coordinates: Annotated[FloatArray, Shape(N, 3)]
+    ...     coordinates: Annotated[FloatArray, Shape(N, 3), Units("angstrom")]
     >>> Molecule(symbols=["H", "H"], coordinates=[[0, 0, 0], [0, 0, 0.74]])
     Molecule(symbols=['H', 'H'], coordinates=array([[0.  , 0.  , 0.  ],
            [0.  , 0.  , 0.74]]))
@@ -23,7 +22,13 @@ from typing import Annotated, Any, Self, TypeVar, Union, get_args, get_origin
 import numpy as np
 import pint
 from numpy import typing as npt
-from pydantic import BaseModel, BeforeValidator, GetCoreSchemaHandler, model_validator
+from pydantic import (
+    BaseModel,
+    GetCoreSchemaHandler,
+    PydanticSchemaGenerationError,
+    ValidationError,
+    model_validator,
+)
 from pydantic.fields import FieldInfo
 from pydantic_core import CoreSchema, core_schema
 
@@ -100,12 +105,13 @@ class Shape:
     ) -> CoreSchema:
         """Build the pydantic schema for the annotated type."""
         if (dtype := _array_dtype(source)) is not None:
-            return self._array_schema(dtype)
+            return _tagged_after(self._check, _array_schema(source, handler, dtype))
         args = get_args(source)
         if get_origin(source) in (Union, UnionType) and NoneType in args:
             members = [a for a in args if a is not NoneType]
             if len(members) == 1 and (dtype := _array_dtype(members[0])) is not None:
-                return core_schema.nullable_schema(self._array_schema(dtype))
+                array = _tagged_after(self._check, _new_array_schema(dtype))
+                return core_schema.nullable_schema(array)
         return core_schema.no_info_after_validator_function(
             self._check, handler(source)
         )
@@ -115,20 +121,6 @@ class Shape:
         if (shape := _shape_of(value)) is not None:
             self.match(shape)
         return value
-
-    def _array_schema(self, dtype: np.dtype) -> CoreSchema:
-        """Convert to ``dtype``, check, and serialize to nested lists."""
-
-        def validate(obj: object) -> np.ndarray:
-            return self._check(np.asarray(obj, dtype=dtype))
-
-        return core_schema.no_info_plain_validator_function(
-            validate,
-            json_schema_input_schema=core_schema.any_schema(),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                np.ndarray.tolist, return_schema=core_schema.list_schema()
-            ),
-        )
 
 
 class Len(Shape):
@@ -143,12 +135,70 @@ class Len(Shape):
         super().__init__(dim)
 
 
+class Units:
+    """Unit of a field: a `pint` quantity is converted to it, a plain value kept.
+
+    Plain values are taken to be in the unit already. Works on arrays, beside
+    `Shape` in either order (``Annotated[FloatArray, Shape(N, 3), Units("bohr")]``),
+    and on scalars (``Annotated[float, Units("hartree")]``).
+    """
+
+    def __init__(self, unit: str) -> None:
+        """Initialize, checking that pint knows the unit."""
+        dims = str(pint.get_application_registry().Quantity(1, unit).dimensionality)
+        if dims.count("[") == 1 and dims.startswith("[") and dims.endswith("]"):
+            dims = dims[1:-1]  # "[length]" -> "length"
+        self.unit = unit
+        self._dims = dims
+
+    def __repr__(self) -> str:
+        """Represent as a string."""
+        return f"{type(self).__name__}({self.unit!r})"
+
+    def __get_pydantic_core_schema__(
+        self,
+        source: Any,  # noqa: ANN401
+        handler: GetCoreSchemaHandler,
+    ) -> CoreSchema:
+        """Convert quantities before the rest of the field's validation."""
+        if (dtype := _array_dtype(source)) is not None:
+            inner = _array_schema(source, handler, dtype)
+            return core_schema.no_info_before_validator_function(
+                self._convert, inner, metadata={_ARRAY: True}
+            )
+        return core_schema.no_info_before_validator_function(
+            self._convert, handler(source)
+        )
+
+    def _convert(self, obj: object) -> object:
+        """Convert a quantity to the unit; return anything else unchanged."""
+        if not isinstance(obj, pint.Quantity):
+            return obj
+        try:
+            return obj.m_as(self.unit)
+        except pint.DimensionalityError as err:
+            msg = f"Expected {self._dims} units but got {obj.units:~}."
+            raise ValueError(msg) from err
+
+
 class Shaped(BaseModel):
     """Model whose named dims must agree across its fields.
 
     Names are scoped to one model: a nested `Shaped` model checks its own.
     Combine with other feature bases: ``class X(Shaped, Other, frozen=True)``.
+    Under ``validate_assignment``, a failed assignment leaves the old value.
     """
+
+    def __setattr__(self, name: str, value: Any) -> None:  # noqa: ANN401
+        """Set an attribute, restoring the old value if validation fails."""
+        old = self.__dict__.get(name, _UNSET)
+        try:
+            super().__setattr__(name, value)
+        except ValidationError:
+            # The dims are checked after the value is set, so put the old one back
+            if old is not _UNSET:
+                self.__dict__[name] = old
+            raise
 
     @model_validator(mode="after")
     def _check_shared_dims(self) -> Self:
@@ -181,6 +231,54 @@ def _shape_of(value: object) -> tuple[int, ...] | None:
     return None
 
 
+_ARRAY = "autogeom.types.array"
+"""Metadata key that marks the schema of an array field built by these markers."""
+
+_UNSET = object()
+
+
+def _new_array_schema(dtype: np.dtype) -> CoreSchema:
+    """Convert to ``dtype`` and serialize to nested lists."""
+
+    def validate(obj: object) -> np.ndarray:
+        return np.asarray(obj, dtype=dtype)
+
+    return core_schema.no_info_plain_validator_function(
+        validate,
+        json_schema_input_schema=core_schema.any_schema(),
+        serialization=core_schema.plain_serializer_function_ser_schema(
+            np.ndarray.tolist, return_schema=core_schema.list_schema()
+        ),
+        metadata={_ARRAY: True},
+    )
+
+
+def _array_schema(
+    source: Any,  # noqa: ANN401
+    handler: GetCoreSchemaHandler,
+    dtype: np.dtype,
+) -> CoreSchema:
+    """The array schema the markers before this one built, or a new one.
+
+    So that `Shape` and `Units` compose in either order on the same array.
+    """
+    try:
+        inner = handler(source)
+    except PydanticSchemaGenerationError:  # no marker before this one
+        return _new_array_schema(dtype)
+    # Under `arbitrary_types_allowed`, pydantic gives an isinstance check instead
+    if (inner.get("metadata") or {}).get(_ARRAY):
+        return inner
+    return _new_array_schema(dtype)
+
+
+def _tagged_after(func: Any, schema: CoreSchema) -> CoreSchema:  # noqa: ANN401
+    """Run ``func`` after ``schema``, keeping the array mark."""
+    return core_schema.no_info_after_validator_function(
+        func, schema, metadata={_ARRAY: True}
+    )
+
+
 def _array_dtype(tp: object) -> np.dtype | None:
     """The dtype of an ndarray type, or `None` if it is not an ndarray."""
     origin = get_origin(tp)
@@ -208,19 +306,3 @@ def _shapes(field: FieldInfo) -> list[Shape]:
         elif get_origin(tp) in (Union, UnionType):
             stack += get_args(tp)
     return found
-
-
-def _to_angstrom(obj: object) -> object:
-    """Convert a `pint` quantity to Angstroms; pass anything else through."""
-    if isinstance(obj, pint.Quantity):
-        try:
-            return obj.m_as("angstrom")
-        except pint.DimensionalityError as err:
-            msg = f"Expected coordinates with length units but got {obj.units:~}."
-            raise ValueError(msg) from err
-    return obj
-
-
-# The BeforeValidator comes after `Shape`, so that it wraps (runs before) it
-Coordinates = Annotated[FloatArray, Shape("N", 3), BeforeValidator(_to_angstrom)]
-"""``(N, 3)`` coordinates in Angstroms; `pint` quantities are converted."""

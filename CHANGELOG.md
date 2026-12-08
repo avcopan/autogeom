@@ -7,18 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 ### Added
 - `autogeom.types`: shape-checked array fields, moved from ktdata. `Annotated[FloatArray, Shape(N, 3)]` converts input to float64, serializes to nested lists, and checks the shape; named dims (a `TypeVar` or a string) agree within an array and, in a `Shaped` model, across its fields; `Len(N)` ties a sequence's length to them. Also `IntArray`, `ShapeError`, and `Dim`.
-- `autogeom.types.Coordinates`: the ``(N, 3)`` coordinates in Angstroms that `pint` quantities are converted to, as in `Geometry`.
+- `autogeom.types.Units`: a field's unit, e.g. `Annotated[FloatArray, Shape(N, 3), Units("angstrom")]` or `Annotated[float, Units("hartree")]`. A `pint` quantity is converted to it (one with other dimensions raises), and a plain value is taken to be in it already. It composes with `Shape` in either order.
 - A `test-core` Pixi environment and CI job that test the core without the extras.
 
 ### Changed
 - **Breaking:** RDKit and the viewers are optional extras. `autogeom[rd]` adds RDKit, for `autogeom.rd` and the conversions (`from_smiles`, `from_inchi`, `smiles`, `inchi`, `rdkit_mol`, `from_rdkit_mol`) and `adjacency_matrix(..., enforce_valence=True)`. `autogeom[view]` adds py3Dmol and xyzrender, for `view`, `View`, `render_svg`, and `render_gif`. A plain install needs only NumPy, SciPy, Pydantic, pint, and pyparsing, and `import autogeom` works without the extras; a function that needs a missing one raises an `ImportError` naming it. The conda package is the core only.
 - `VibrationalAnalysis` checks that its arrays agree in the number of modes and atoms, and `PESPoint` that its Hessian is square and its gradient has shape ``(N, 3)``, through `autogeom.types`.
+- `Geometry` is a `Shaped` model: `symbols` (`Len(N)`) and `coordinates` (`Shape(N, 3)`, `Units("angstrom")`) share the dim `N`. A mismatch raises a `ShapeError` ("Dimension 'N' is 3 in 'symbols' but 2 in 'coordinates'") instead of the old "does not match" message.
+- Under `validate_assignment`, a `Shaped` model keeps its old value when an assignment fails a dim check.
 - The minimum Pydantic version is 2.11.
 
 - **Breaking:** the public layout is a core root plus topic submodules. The root keeps `Geometry` and the everyday functions on it (xyz I/O, measurements, transforms, the SMILES and InChI conversions, `rotor_kind`). The viewers move to the public submodule `autogeom.view` (`View`, `view`, `render_svg`, `render_gif`), and vibrational analysis to `autogeom.vib` (`PESPoint`, `VibrationalAnalysis`, `vibrational_analysis`, `stationary_point_order`); they are no longer at the root. The root no longer imports `autogeom.rd`: write `from autogeom import rd`.
 
 ### Removed
-- **Breaking:** `autogeom.types.FloatArrayField` and `autogeom.types.CoordinatesField`. Use `Annotated[FloatArray, Shape(...)]` and `Coordinates`.
+- **Breaking:** `autogeom.types.FloatArrayField` and `autogeom.types.CoordinatesField`. Use `Annotated[FloatArray, Shape(...)]`, with `Units(...)` for a field in a unit.
 
 ## [0.0.6] - 2026-11-30
 ### Fixed
