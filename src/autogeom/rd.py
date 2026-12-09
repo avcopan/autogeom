@@ -560,6 +560,22 @@ def _atom_states(
     return states
 
 
+def _connectivity_ranks(
+    symbols: Sequence[str], edges: Sequence[tuple[int, int]]
+) -> list[int]:
+    """Rank the atoms canonically by elements and connectivity alone."""
+    rwmol = Chem.RWMol()
+    for symb in symbols:
+        atom = Chem.Atom(element.number(symb))
+        atom.SetNoImplicit(True)  # noqa: FBT003
+        rwmol.AddAtom(atom)
+    for i, j in edges:
+        rwmol.AddBond(i, j, Chem.BondType.SINGLE)
+    rwmol.UpdatePropertyCache(strict=False)
+    Chem.FastFindRings(rwmol)
+    return canonical_ranks(rwmol)
+
+
 def _solve_lewis_structure(
     symbols: Sequence[str],
     edges: Sequence[tuple[int, int]],
@@ -568,6 +584,9 @@ def _solve_lewis_structure(
     spin: int,
 ) -> tuple[list[int], list[int], list[int]]:
     """Solve the integer program described in `from_connectivity`.
+
+    Equal-cost solutions (resonance structures) are tied, and the solver picks one by
+    the order of its variables, so the program is written in canonical atom order.
 
     Returns:
         Formal charge per atom, radical electrons per atom, and bond order per
@@ -578,11 +597,18 @@ def _solve_lewis_structure(
     for i, j in edges:
         degrees[[i, j]] += 1
 
+    # `pos` is each atom's place in canonical order, `order` the atom at each place
+    pos = _connectivity_ranks(symbols, edges)
+    order = np.argsort(pos).tolist()
+    bond_order = sorted(
+        range(len(edges)), key=lambda k: sorted(pos[i] for i in edges[k])
+    )
+
     max_charge = max(1, abs(charge))
     states = [
         state
-        for idx, (symb, deg) in enumerate(zip(symbols, degrees, strict=True))
-        for state in _atom_states(idx, symb, int(deg), max_charge)
+        for idx in order
+        for state in _atom_states(idx, symbols[idx], int(degrees[idx]), max_charge)
     ]
 
     # Variables: state selectors | bond orders | 1st radical | additional radicals
@@ -590,7 +616,7 @@ def _solve_lewis_structure(
     ibd, irad1, irad2 = nst, nst + nbd, nst + nbd + natms
     nvar = irad2 + natms
 
-    ens = np.array([element.electronegativity(s) or 0.0 for s in symbols])
+    ens = np.array([element.electronegativity(symbols[i]) or 0.0 for i in order])
     cost = np.zeros(nvar)
     cost[:nst] = [s.cost for s in states]
     cost[irad1:irad2] = _RADICAL_EN_COST * ens
@@ -608,11 +634,11 @@ def _solve_lewis_structure(
     rhs[:natms] = 1
     rhs[-2:] = charge, spin
     for k, state in enumerate(states):
-        amat[state.atom, k] = 1
-        amat[natms + state.atom, k] = -state.valence
+        amat[pos[state.atom], k] = 1
+        amat[natms + pos[state.atom], k] = -state.valence
         amat[-2, k] = state.charge
-    for k, (i, j) in enumerate(edges):
-        amat[natms + i, ibd + k] = amat[natms + j, ibd + k] = 1
+    for k, (i, j) in enumerate(edges[e] for e in bond_order):
+        amat[natms + pos[i], ibd + k] = amat[natms + pos[j], ibd + k] = 1
     for i in range(natms):
         amat[natms + i, [irad1 + i, irad2 + i]] = 1
         amat[-1, [irad1 + i, irad2 + i]] = 1
@@ -635,6 +661,6 @@ def _solve_lewis_structure(
     for k, state in enumerate(states):
         if sol[k]:
             charges[state.atom] = state.charge
-    radicals = (sol[irad1:irad2] + sol[irad2:]).tolist()
-    orders = sol[ibd:irad1].tolist()
+    radicals = (sol[irad1:irad2] + sol[irad2:])[pos].tolist()
+    orders = sol[ibd:irad1][np.argsort(bond_order)].tolist()
     return charges, radicals, orders

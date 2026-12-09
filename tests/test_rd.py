@@ -176,3 +176,18 @@ def test__from_connectivity_lewis(smiles: str) -> None:
     assert Chem.MolToSmiles(Chem.RemoveHs(rdm)) == Chem.MolToSmiles(
         Chem.RemoveHs(expected)
     )
+
+
+def test__from_connectivity_ignores_atom_order() -> None:
+    """Test that tied resonance structures don't depend on the atom order."""
+    # H2N-CH-NH-O: [NH2+]=CN[O-] and NC=[NH+][O-] have the same cost
+    symbols = ["C", "N", "N", "O", "H", "H", "H", "H"]
+    bonds = [(0, 1), (0, 2), (2, 3), (1, 4), (1, 5), (0, 6), (2, 7)]
+    last = len(symbols) - 1
+
+    rdm = rd.from_connectivity(symbols, bonds)
+    reordered = rd.from_connectivity(
+        symbols[::-1], [(last - i, last - j) for i, j in bonds]
+    )
+
+    assert rd.smiles(rdm) == rd.smiles(reordered)
