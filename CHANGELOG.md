@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.0.8] - 2026-12-09
 ### Fixed
 - `rd.from_connectivity` (and so `rdkit_mol`, `smiles` and `inchi`) broke ties between equal-cost resonance structures by the input atom order, so one species could get two Lewis structures, e.g. `[NH2+]=CN[O-]` and `N/C=[NH+]/[O-]`. The solver now works in canonical atom order. Which of two tied structures comes out may differ from before.
 
