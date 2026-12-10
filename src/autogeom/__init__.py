@@ -1,6 +1,6 @@
 """Molecular geometries: the `Geometry` model and the functions that operate on it."""
 
-__version__ = "0.0.8"
+__version__ = "0.0.9"
 
 from . import element, types, vib
 from ._convert import (

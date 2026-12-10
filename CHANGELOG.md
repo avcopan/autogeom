@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.0.9] - 2026-12-09
 ### Added
 - `autogeom.sym`, behind the new `[sym]` extra (MolSym): `point_group` and `rotational_symmetry_number` (the external symmetry number sigma, 1 for an atom). The group is detected at a tolerance in Å (default `DEFAULT_TOL`, 0.005 Å), without symmetrizing first, so nearly symmetric optimized geometries get their full group. MolSym's failures are raised as the new `PointGroupError`.
 
