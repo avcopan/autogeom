@@ -194,3 +194,41 @@ def test__from_connectivity_ignores_atom_order() -> None:
     )
 
     assert rd.smiles(rdm) == rd.smiles(reordered)
+
+
+@pytest.mark.parametrize(
+    ("smiles", "count"),
+    [
+        ("C=C[C]=CC", 2),  # and [CH2]C=C=CC
+        ("CC=C[O]", 2),  # and C[CH]C=O: the radical nudge doesn't count
+    ],
+)
+def test__lewis_structures_ties(smiles: str, count: int) -> None:
+    """Test that every lowest-cost structure is found."""
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    symbols = [a.GetSymbol() for a in mol.GetAtoms()]
+    bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()]
+    mols = rd.lewis_structures(symbols, bonds, spin=1)
+
+    smis = {Chem.MolToSmiles(m, kekuleSmiles=True) for m in mols}
+    assert len(mols) == len(smis) == count
+
+
+def test__lewis_structures_keep_kekule_orders() -> None:
+    """Test that the benzocyclopropenone radical's 3-ring fusion bond is double once."""
+    # stjohn:459988_b73778: O=C1C2=C[C]=CC=C12, ring fusion bond (2, 7)
+    symbols = ["O", "C", "C", "C", "C", "C", "C", "C", "H", "H", "H"]
+    bonds = [(0, 1), (1, 2), (1, 7), (2, 3), (2, 7), (3, 4), (3, 8), (4, 5)]
+    bonds += [(5, 6), (5, 9), (6, 7), (6, 10)]
+    mols = rd.lewis_structures(symbols, bonds, spin=1)
+
+    orders = sorted(m.GetBondBetweenAtoms(2, 7).GetBondTypeAsDouble() for m in mols)
+    assert orders == [1.0, 2.0]
+
+
+def test__lewis_structures_limit_raises() -> None:
+    """Test that more structures than `max_count` raise rather than truncate."""
+    symbols = ["C"] * 6 + ["H"] * 6
+    bonds = [(i, (i + 1) % 6) for i in range(6)] + [(i, i + 6) for i in range(6)]
+    with pytest.raises(rd.LewisStructureLimitError):
+        rd.lewis_structures(symbols, bonds, max_count=1)

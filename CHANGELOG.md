@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- `rd.lewis_structures(symbols, bonds, *, charge=0, spin=0, coords=None, max_count=64)`: every lowest-cost Lewis structure of a connectivity, in no particular order, each a sanitized Mol that keeps its own Kekulé bond orders with RDKit's aromatic flags. Structures that differ only in the radical electronegativity tie-break are tied (vinoxy is both `CC=C[O]` and `C[CH]C=O`); the charge tie-break still counts. More than `max_count` structures raise the new `rd.LewisStructureLimitError` (a `GeometryConversionError`) rather than return a truncated list; `max_count=None` removes the limit.
+
 ### Changed
 - `rd.from_connectivity` (and so `rdkit_mol`, `smiles` and `inchi`) gives an sp atom (two double bonds or a triple) in a ring of up to 8 atoms a small cost, below every other penalty, so it only breaks ties: the phenyl radical `[c]1ccccc1` gets a Kekulé structure, never a cyclic allene, while cyclopentyne keeps its triple bond. The solver also runs with no MIP gap (HiGHS's default relative gap of 1e-4 was coarser than the electronegativity tie-breaks). Which of two tied structures comes out may differ from before.
 

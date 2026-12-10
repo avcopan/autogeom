@@ -23,6 +23,7 @@ except ImportError as err:
 
 __all__ = [
     "EMBED_SEED",
+    "LewisStructureLimitError",
     "add_atom_numbers",
     "add_coordinates",
     "assign_stereochemistry",
@@ -36,6 +37,7 @@ __all__ = [
     "from_xyz_block",
     "has_coordinates",
     "inchi",
+    "lewis_structures",
     "max_bond_count",
     "set_coordinates",
     "smiles",
@@ -46,6 +48,10 @@ __all__ = [
 
 EMBED_SEED = 0xF00D
 """Default random seed for coordinate embedding, for reproducible geometries."""
+
+
+class LewisStructureLimitError(GeometryConversionError):
+    """A molecule has more lowest-cost Lewis structures than the limit."""
 
 
 # String and xyz conversion
@@ -545,6 +551,68 @@ def _lewis_mol(
     return mol
 
 
+def lewis_structures(  # noqa: PLR0913
+    symbols: Sequence[str],
+    bonds: Collection[tuple[int, int]],
+    *,
+    charge: int = 0,
+    spin: int = 0,
+    coords: ArrayLike | None = None,
+    max_count: int | None = 64,
+) -> list[Mol]:
+    """Find every lowest-cost Lewis structure of a connectivity.
+
+    The cost is that of `from_connectivity`, apart from its electronegativity
+    tie-break for radicals: an unpaired electron ties across positions that are
+    otherwise equally good (vinoxy is both ``CC=C[O]`` and ``C[CH]C=O``), while a
+    charge still goes on the more electronegative atom.
+
+    Args:
+        symbols: Atomic symbols.
+        bonds: Pairs of bonded atom indices.
+        charge: Total molecular charge.
+        spin: Number of unpaired electrons.
+        coords: Coordinates, shape ``(N, 3)``, added as a conformer if given.
+        max_count: Most structures to return; `None` for no limit.
+
+    Returns:
+        Sanitized RDKit molecules with explicit hydrogens, in no particular order.
+        Each keeps its structure's Kekulé bond orders, with RDKit's aromatic flags.
+
+    Raises:
+        NotImplementedError: If the molecule contains a metal.
+        GeometryConversionError: If no Lewis structure is consistent with the
+            connectivity, charge, and spin.
+        LewisStructureLimitError: If there are more than `max_count` structures.
+    """
+    edges = _checked_edges(symbols, bonds, charge=charge, spin=spin)
+    program = _LewisProgram.build(
+        symbols, edges, charge=charge, spin=spin, radical_en=False
+    )
+    sols: list[IntArray] = []
+    while (sol := program.solve(sols)) is not None:
+        if sols and program.cost @ sol > program.cost @ sols[0]:
+            break
+        if max_count is not None and len(sols) == max_count:
+            msg = f"More than {max_count} lowest-cost Lewis structures."
+            raise LewisStructureLimitError(msg)
+        sols.append(sol)
+    if not sols:
+        msg = f"No Lewis structure found for charge {charge} and spin {spin}."
+        raise GeometryConversionError(msg)
+
+    mols = []
+    for sol in sols:
+        structure = program.decode(sol)
+        mol = _lewis_mol(symbols, edges, structure, coords=coords)
+        # Sanitization made aromatic bonds AROMATIC; give back this structure's
+        # orders, keeping the aromatic flags
+        for bond, order in zip(mol.GetBonds(), structure[2], strict=True):
+            bond.SetBondType(_BOND_TYPES[order])
+        mols.append(mol)
+    return mols
+
+
 @dataclass(frozen=True, slots=True)
 class _AtomState:
     """Candidate (charge, valence) state of an atom, with its cost."""
@@ -764,16 +832,31 @@ class _LewisProgram:
     def _nbd(self) -> int:
         return len(self.bond_order)
 
-    def solve(self) -> IntArray | None:
+    @property
+    def _nkey(self) -> int:
+        """Count the 0/1 variables that identify a structure (states, bond orders)."""
+        return len(self.states) + 2 * self._nbd
+
+    def solve(self, excluded: Sequence[IntArray] = ()) -> IntArray | None:
         """Solve for a lowest-cost structure, or `None` if there is none.
+
+        Args:
+            excluded: Solutions to exclude, each by a no-good cut over the
+                variables that identify a structure.
 
         Raises:
             GeometryConversionError: If the solver fails for another reason.
         """
-        nvar = len(self.cost)
+        nvar, nkey = len(self.cost), self._nkey
+        constraints = [LinearConstraint(self.amat, self.lower, self.upper)]
+        if excluded:
+            on = np.array([sol[:nkey] == 1 for sol in excluded])
+            cuts = np.zeros((len(excluded), nvar))
+            cuts[:, :nkey] = np.where(on, -1, 1)
+            constraints.append(LinearConstraint(cuts, 1 - on.sum(axis=1), np.inf))
         res = milp(
             self.cost,
-            constraints=LinearConstraint(self.amat, self.lower, self.upper),
+            constraints=constraints,
             integrality=np.ones(nvar),
             bounds=Bounds(np.zeros(nvar), self.var_upper),
             options={"mip_rel_gap": 0},
