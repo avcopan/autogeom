@@ -36,7 +36,10 @@ autogeom.smiles(water)  # "O"
 Bonding is perceived from the coordinates, charge, and spin (see
 [RDKit molecules](#rdkit-molecules) below), and stereochemistry is assigned from
 the 3D structure. `smiles` returns RDKit's canonical SMILES with implicit
-hydrogens.
+hydrogens. A species can have several lowest-cost Lewis structures, and a charged
+one's InChI can depend on the structure written (`[NH2+]=CN[O-]` and
+`NC=[NH+][O-]`), so `inchi` gives the smallest InChI over all of them;
+`inchi(geo, resonance=False)` uses the one structure of `rdkit_mol`.
 
 In the other direction, `from_inchi` and `from_smiles` embed 3D coordinates:
 
@@ -98,7 +101,8 @@ rd.coordinates(water_mol)  # (N, 3) array; raises GeometryConversionError
 The parsers (`from_smiles`, `from_inchi`, `from_xyz_block`) raise a `ValueError`
 for invalid input, and `add_coordinates` accepts a `seed` (`None` for a random
 one). The module also has `from_connectivity` (the bond perception behind
-`rdkit_mol`), `add_atom_numbers` (RDKit atom labels), `canonical_ranks`, and
+`rdkit_mol`), `lewis_structures` (every lowest-cost structure, behind `inchi`),
+`add_atom_numbers` (RDKit atom labels), `canonical_ranks`, and
 `assign_stereochemistry`/`chiral_centers`.
 
 ## Adding a new conversion
