@@ -46,16 +46,20 @@ def rdkit_mol(geo: Geometry) -> "Mol":
     """
     from . import rd  # noqa: PLC0415
 
-    amat = adjacency_matrix(geo, enforce_valence=True)
-    bonds = [(int(i), int(j)) for i, j in zip(*np.nonzero(np.triu(amat)), strict=True)]
     mol = rd.from_connectivity(
         geo.symbols,
-        bonds,
+        _bonds(geo),
         charge=geo.charge,
         spin=geo.spin,
         coords=geo.coordinates,
     )
     return rd.assign_stereochemistry(mol, in_place=True)
+
+
+def _bonds(geo: Geometry) -> list[tuple[int, int]]:
+    """Get the bonded pairs from `adjacency_matrix` (with valence caps)."""
+    amat = adjacency_matrix(geo, enforce_valence=True)
+    return [(int(i), int(j)) for i, j in zip(*np.nonzero(np.triu(amat)), strict=True)]
 
 
 def from_rdkit_mol(mol: "Mol") -> Geometry:
@@ -80,12 +84,18 @@ def from_rdkit_mol(mol: "Mol") -> Geometry:
     )
 
 
-def inchi(geo: Geometry, *, stereo: bool = True) -> str:
+def inchi(geo: Geometry, *, stereo: bool = True, resonance: bool = True) -> str:
     """Generate the standard InChI string of a geometry with RDKit.
+
+    The InChI of a charged species can depend on which of its tied Lewis
+    structures is written (``[NH2+]=CN[O-]`` and ``NC=[NH+][O-]`` differ even in
+    the formula layer), so by default it is the smallest over all lowest-cost
+    structures (`autogeom.rd.lewis_structures`).
 
     Args:
         geo: Geometry.
         stereo: Whether to include the stereo layers.
+        resonance: If `False`, use the one structure of `rdkit_mol` instead.
 
     Returns:
         InChI string.
@@ -93,7 +103,8 @@ def inchi(geo: Geometry, *, stereo: bool = True) -> str:
     Raises:
         NotImplementedError: If the geometry contains a metal.
         GeometryConversionError: If no Lewis structure is consistent with the
-            connectivity, charge, and spin.
+            connectivity, charge, and spin, or (with `resonance`) there are more
+            than 64 lowest-cost structures.
         ValueError: If RDKit fails to generate an InChI.
 
     Example:
@@ -106,7 +117,20 @@ def inchi(geo: Geometry, *, stereo: bool = True) -> str:
     """
     from . import rd  # noqa: PLC0415
 
-    return rd.inchi(rdkit_mol(geo), stereo=stereo)
+    if not resonance:
+        return rd.inchi(rdkit_mol(geo), stereo=stereo)
+
+    mols = rd.lewis_structures(
+        geo.symbols,
+        _bonds(geo),
+        charge=geo.charge,
+        spin=geo.spin,
+        coords=geo.coordinates,
+    )
+    return min(
+        rd.inchi(rd.assign_stereochemistry(mol, in_place=True), stereo=stereo)
+        for mol in mols
+    )
 
 
 def from_inchi(inchi: str) -> Geometry:

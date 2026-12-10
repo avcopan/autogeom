@@ -17,6 +17,14 @@ def test__inchi_roundtrip() -> None:
     assert autogeom.inchi(autogeom.from_inchi(inchi)) == inchi
 
 
+def test__inchi_is_smallest_over_tied_structures() -> None:
+    """Test that tied Lewis structures with different InChIs give the smallest."""
+    # Tied with NC=[NH+][O-], whose InChI is InChI=1S/CH4N2O/...
+    geo = autogeom.from_smiles("[NH2+]=CN[O-]")
+    expected = "InChI=1S/CH3N2O/c2-1-3-4/h1H,(H2-,2,3,4)/q-1/p+1"
+    assert autogeom.inchi(geo, resonance=True) == expected
+
+
 def test__smiles_is_canonical() -> None:
     """Test that equivalent SMILES strings give one canonical SMILES."""
     geo = autogeom.from_smiles("C(C)CCC")
