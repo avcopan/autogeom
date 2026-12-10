@@ -57,13 +57,19 @@ from ._transform import (
     twist,
     twist_angle,
 )
-from .exc import ElementNotFoundError, GeometryConversionError, XYZFormatError
+from .exc import (
+    ElementNotFoundError,
+    GeometryConversionError,
+    PointGroupError,
+    XYZFormatError,
+)
 from .units import ureg
 
 __all__ = [
     "ElementNotFoundError",
     "Geometry",
     "GeometryConversionError",
+    "PointGroupError",
     "RotorKind",
     "XYZFormatError",
     "adjacency_matrix",
