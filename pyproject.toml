@@ -27,6 +27,10 @@ view = [
     "py3dmol>=2.5",
     "xyzrender>=0.3.8",
 ]
+# Point groups and symmetry numbers: `autogeom.sym`
+sym = [
+    "molsym>=1.3.2",
+]
 
 [project.urls]
 Repository = "https://github.com/avcopan/autogeom"
@@ -74,6 +78,7 @@ root_package = "autogeom"
 name = "Module Layering"
 type = "layers"
 layers = [
+    "autogeom.sym",
     "autogeom.view | autogeom._convert",
     "autogeom._transform",
     "autogeom._measure | autogeom.vib",
