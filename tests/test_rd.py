@@ -162,6 +162,9 @@ def test__set_coordinates_wrong_shape_raises(water: Mol) -> None:
         "CO[O]",
         "[O][O]",
         "[CH2]",
+        # no cyclic allene in a small ring; a ring triple bond stays
+        "[c]1ccccc1",
+        "C1#CCCC1",
     ],
 )
 def test__from_connectivity_lewis(smiles: str) -> None:

@@ -11,7 +11,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from . import element
 from .exc import GeometryConversionError
-from .types import FloatArray
+from .types import FloatArray, IntArray
 
 try:
     from rdkit import Chem
@@ -374,6 +374,14 @@ _MULTIRADICAL_ATOM_COST = 2.0
 # Electronegativity tie-breakers, too small to override the penalties above
 _CHARGE_EN_COST = 0.01
 _RADICAL_EN_COST = 0.001
+# An sp atom (two double bonds or a triple) in a small ring: below every real cost
+# (>= 2), so it only breaks ties, e.g. the phenyl radical's Kekulé structures
+# against its cyclic allenes
+_SMALL_RING_SP_COST = 1.0
+_SMALL_RING_MAX_SIZE = 8
+# Costs are solved as integers on this grid, so that equal costs tie exactly
+_COST_GRID = 1e-5
+_MILP_INFEASIBLE = 2
 
 _GROUP_13_NUMBERS = frozenset({5, 13, 31, 49, 81, 113})
 
@@ -438,7 +446,8 @@ def from_connectivity(
     The objective penalizes, from most to least severe: closed-shell lone pairs
     beyond the default valence (singlet carbenes), formal charges, valence
     expansion, incomplete octets (e.g. a carbocation, so that a needed + goes
-    on an onium N or O), and multiple radical electrons on one atom. Ties put negative
+    on an onium N or O), multiple radical electrons on one atom, and an sp atom
+    (two double bonds or a triple) in a ring of up to 8 atoms. Ties put negative
     charge on more electronegative atoms, and positive charge and radicals on
     less electronegative ones.
 
@@ -457,6 +466,27 @@ def from_connectivity(
         GeometryConversionError: If no Lewis structure is consistent with the
             connectivity, charge, and spin.
     """
+    edges = _checked_edges(symbols, bonds, charge=charge, spin=spin)
+    program = _LewisProgram.build(symbols, edges, charge=charge, spin=spin)
+    sol = program.solve()
+    if sol is None:
+        msg = f"No Lewis structure found for charge {charge} and spin {spin}."
+        raise GeometryConversionError(msg)
+    return _lewis_mol(symbols, edges, program.decode(sol), coords=coords)
+
+
+def _checked_edges(
+    symbols: Sequence[str],
+    bonds: Collection[tuple[int, int]],
+    *,
+    charge: int,
+    spin: int,
+) -> list[tuple[int, int]]:
+    """Sort and check the bonds, and check the spin against the electron count.
+
+    Raises:
+        GeometryConversionError: If a bond or the spin is invalid.
+    """
     natms = len(symbols)
     edges = sorted({(min(i, j), max(i, j)) for i, j in map(tuple, bonds)})
     if any(i == j or not 0 <= i < j < natms for i, j in edges):
@@ -467,11 +497,25 @@ def from_connectivity(
     if spin < 0 or spin > nelec or (nelec - spin) % 2:
         msg = f"Spin {spin} is inconsistent with {nelec} electrons (charge {charge})."
         raise GeometryConversionError(msg)
+    return edges
 
-    charges, radicals, orders = _solve_lewis_structure(
-        symbols, edges, charge=charge, spin=spin
-    )
 
+def _lewis_mol(
+    symbols: Sequence[str],
+    edges: Sequence[tuple[int, int]],
+    structure: tuple[list[int], list[int], list[int]],
+    *,
+    coords: ArrayLike | None,
+) -> Mol:
+    """Build and sanitize a molecule from a solved Lewis structure.
+
+    `structure` holds the formal charge and radical electrons per atom and the bond
+    order per edge.
+
+    Raises:
+        GeometryConversionError: If the structure fails sanitization.
+    """
+    charges, radicals, orders = structure
     rwmol = Chem.RWMol()
     for symb, chg, nrad in zip(symbols, charges, radicals, strict=True):
         atom = Chem.Atom(element.number(symb))
@@ -576,91 +620,180 @@ def _connectivity_ranks(
     return canonical_ranks(rwmol)
 
 
-def _solve_lewis_structure(
-    symbols: Sequence[str],
-    edges: Sequence[tuple[int, int]],
-    *,
-    charge: int,
-    spin: int,
-) -> tuple[list[int], list[int], list[int]]:
-    """Solve the integer program described in `from_connectivity`.
+def _in_small_ring(atom: int, neighbors: Sequence[Sequence[int]]) -> bool:
+    """Check whether a 2-coordinate atom's smallest ring has up to 8 atoms."""
+    if len(neighbors[atom]) != 2:  # noqa: PLR2004
+        return False
+    start, end = neighbors[atom]
+    dist = {start: 0}
+    front = [start]
+    while front and end not in dist:
+        front_ = []
+        for i in front:
+            for j in neighbors[i]:
+                if j != atom and j not in dist:
+                    dist[j] = dist[i] + 1
+                    front_.append(j)
+        front = front_
+    return end in dist and dist[end] + 2 <= _SMALL_RING_MAX_SIZE
 
-    Equal-cost solutions (resonance structures) are tied, and the solver picks one by
-    the order of its variables, so the program is written in canonical atom order.
 
-    Returns:
-        Formal charge per atom, radical electrons per atom, and bond order per
-        edge.
+@dataclass(frozen=True)
+class _LewisProgram:
+    """The integer program described in `from_connectivity`.
+
+    It is written in canonical atom order, so that the solver's pick among tied
+    structures doesn't depend on the input atom order. Each bond order is two 0/1
+    variables (order >= 2, order >= 3), so that a no-good cut can exclude one
+    structure. Costs are integers on `_COST_GRID`, so that ties are exact.
+
+    Variables: state selectors | order >= 2 | order >= 3 | first radical |
+    additional radicals | small-ring sp atoms.
     """
-    natms = len(symbols)
-    degrees = np.zeros(natms, dtype=int)
-    for i, j in edges:
-        degrees[[i, j]] += 1
 
-    # `pos` is each atom's place in canonical order, `order` the atom at each place
-    pos = _connectivity_ranks(symbols, edges)
-    order = np.argsort(pos).tolist()
-    bond_order = sorted(
-        range(len(edges)), key=lambda k: sorted(pos[i] for i in edges[k])
-    )
+    natms: int
+    states: list[_AtomState]
+    pos: list[int]
+    bond_order: list[int]
+    cost: FloatArray
+    amat: FloatArray
+    lower: FloatArray
+    upper: FloatArray
+    var_upper: FloatArray
 
-    max_charge = max(1, abs(charge))
-    states = [
-        state
-        for idx in order
-        for state in _atom_states(idx, symbols[idx], int(degrees[idx]), max_charge)
-    ]
+    @classmethod
+    def build(
+        cls,
+        symbols: Sequence[str],
+        edges: Sequence[tuple[int, int]],
+        *,
+        charge: int,
+        spin: int,
+        radical_en: bool = True,
+    ) -> "_LewisProgram":
+        """Build the program; `radical_en=False` leaves out the radical nudge."""
+        natms, nbd = len(symbols), len(edges)
+        neighbors = [
+            [j for e in edges if i in e for j in e if j != i] for i in range(natms)
+        ]
 
-    # Variables: state selectors | bond orders | 1st radical | additional radicals
-    nst, nbd = len(states), len(edges)
-    ibd, irad1, irad2 = nst, nst + nbd, nst + nbd + natms
-    nvar = irad2 + natms
+        # `pos` is each atom's place in canonical order, `order` the atom at each place
+        pos = _connectivity_ranks(symbols, edges)
+        order = np.argsort(pos).tolist()
+        bond_order = sorted(range(nbd), key=lambda k: sorted(pos[i] for i in edges[k]))
+        max_charge = max(1, abs(charge))
+        states = [
+            state
+            for idx in order
+            for state in _atom_states(
+                idx, symbols[idx], len(neighbors[idx]), max_charge
+            )
+        ]
+        strained = [i for i in order if _in_small_ring(i, neighbors)]
 
-    ens = np.array([element.electronegativity(symbols[i]) or 0.0 for i in order])
-    cost = np.zeros(nvar)
-    cost[:nst] = [s.cost for s in states]
-    cost[irad1:irad2] = _RADICAL_EN_COST * ens
-    cost[irad2:] = _MULTIRADICAL_ATOM_COST + _RADICAL_EN_COST * ens
+        nst = len(states)
+        ibd2, ibd3, irad1 = nst, nst + nbd, nst + 2 * nbd
+        irad2, istr = irad1 + natms, irad1 + 2 * natms
+        nvar = istr + len(strained)
 
-    lower = np.zeros(nvar)
-    upper = np.ones(nvar)
-    lower[ibd:irad1] = 1
-    upper[ibd:irad1] = _MAX_BOND_ORDER
-    upper[irad2:] = _MAX_RADICALS_PER_ATOM - 1
+        radical_en_cost = _RADICAL_EN_COST if radical_en else 0.0
+        ens = np.array([element.electronegativity(symbols[i]) or 0.0 for i in order])
+        cost = np.zeros(nvar)
+        cost[:nst] = [s.cost for s in states]
+        cost[irad1:irad2] = radical_en_cost * ens
+        cost[irad2:istr] = _MULTIRADICAL_ATOM_COST + radical_en_cost * ens
+        cost[istr:] = _SMALL_RING_SP_COST
+        cost = np.rint(cost / _COST_GRID)
 
-    # Rows: one state per atom | valence saturation per atom | total charge | spin
-    amat = np.zeros((2 * natms + 2, nvar))
-    rhs = np.zeros(2 * natms + 2)
-    rhs[:natms] = 1
-    rhs[-2:] = charge, spin
-    for k, state in enumerate(states):
-        amat[pos[state.atom], k] = 1
-        amat[natms + pos[state.atom], k] = -state.valence
-        amat[-2, k] = state.charge
-    for k, (i, j) in enumerate(edges[e] for e in bond_order):
-        amat[natms + pos[i], ibd + k] = amat[natms + pos[j], ibd + k] = 1
-    for i in range(natms):
-        amat[natms + i, [irad1 + i, irad2 + i]] = 1
-        amat[-1, [irad1 + i, irad2 + i]] = 1
+        var_upper = np.ones(nvar)
+        var_upper[irad2:istr] = _MAX_RADICALS_PER_ATOM - 1
 
-    res = milp(
-        cost,
-        constraints=LinearConstraint(amat, rhs, rhs),
-        integrality=np.ones(nvar),
-        bounds=Bounds(lower, upper),
-    )
-    if res.x is None:
-        msg = (
-            f"No Lewis structure found for charge {charge} and spin {spin}: "
-            f"{res.message}"
+        # Rows: one state per atom | valence saturation per atom | total charge |
+        # spin | order >= 3 needs order >= 2 | small-ring sp atoms
+        nrow = 2 * natms + 2 + nbd + 3 * len(strained)
+        amat = np.zeros((nrow, nvar))
+        lower = np.zeros(nrow)
+        upper = np.zeros(nrow)
+        lower[:natms] = upper[:natms] = 1
+        lower[2 * natms : 2 * natms + 2] = upper[2 * natms : 2 * natms + 2] = (
+            charge,
+            spin,
         )
-        raise GeometryConversionError(msg)
+        for k, state in enumerate(states):
+            amat[pos[state.atom], k] = 1
+            amat[natms + pos[state.atom], k] = -state.valence
+            amat[2 * natms, k] = state.charge
+        var_of_edge = np.argsort(bond_order)
+        for e, (i, j) in enumerate(edges):
+            for start in (ibd2, ibd3):
+                amat[natms + pos[i], start + var_of_edge[e]] = 1
+                amat[natms + pos[j], start + var_of_edge[e]] = 1
+            # The bond's order 1 takes one valence from each end
+            lower[natms + pos[i]] -= 1
+            lower[natms + pos[j]] -= 1
+        upper[natms : 2 * natms] = lower[natms : 2 * natms]
+        for i in range(natms):
+            amat[natms + i, [irad1 + i, irad2 + i]] = 1
+            amat[2 * natms + 1, [irad1 + i, irad2 + i]] = 1
+        row, ks = 2 * natms + 2, np.arange(nbd)
+        amat[row + ks, ibd3 + ks], amat[row + ks, ibd2 + ks] = 1, -1
+        lower[row:] = -np.inf
+        row += nbd
+        # An sp atom in a small ring: both bonds of order >= 2, or either >= 3
+        for k, i in enumerate(strained):
+            ks = [var_of_edge[e] for e, edge in enumerate(edges) if i in edge]
+            rows = amat[row + 3 * k : row + 3 * k + 3]
+            rows[0, [ibd2 + kb for kb in ks]] = 1
+            rows[1, ibd3 + ks[0]] = rows[2, ibd3 + ks[1]] = 1
+            rows[:, istr + k] = -1
+            upper[row + 3 * k] = 1
 
-    sol = np.rint(res.x).astype(int)
-    charges = [0] * natms
-    for k, state in enumerate(states):
-        if sol[k]:
-            charges[state.atom] = state.charge
-    radicals = (sol[irad1:irad2] + sol[irad2:])[pos].tolist()
-    orders = sol[ibd:irad1][np.argsort(bond_order)].tolist()
-    return charges, radicals, orders
+        return cls(
+            natms=natms,
+            states=states,
+            pos=pos,
+            bond_order=bond_order,
+            cost=cost,
+            amat=amat,
+            lower=lower,
+            upper=upper,
+            var_upper=var_upper,
+        )
+
+    @property
+    def _nbd(self) -> int:
+        return len(self.bond_order)
+
+    def solve(self) -> IntArray | None:
+        """Solve for a lowest-cost structure, or `None` if there is none.
+
+        Raises:
+            GeometryConversionError: If the solver fails for another reason.
+        """
+        nvar = len(self.cost)
+        res = milp(
+            self.cost,
+            constraints=LinearConstraint(self.amat, self.lower, self.upper),
+            integrality=np.ones(nvar),
+            bounds=Bounds(np.zeros(nvar), self.var_upper),
+            options={"mip_rel_gap": 0},
+        )
+        if res.status == _MILP_INFEASIBLE:
+            return None
+        if res.x is None:
+            msg = f"The Lewis structure solver failed: {res.message}"
+            raise GeometryConversionError(msg)
+        return np.rint(res.x).astype(np.int64)
+
+    def decode(self, sol: IntArray) -> tuple[list[int], list[int], list[int]]:
+        """Read the formal charge and radical electrons per atom and the bond orders."""
+        nst, nbd, natms = len(self.states), self._nbd, self.natms
+        charges = [0] * natms
+        for k, state in enumerate(self.states):
+            if sol[k]:
+                charges[state.atom] = state.charge
+        ibd2, ibd3, irad1 = nst, nst + nbd, nst + 2 * nbd
+        rads = sol[irad1 : irad1 + natms] + sol[irad1 + natms : irad1 + 2 * natms]
+        orders = 1 + sol[ibd2:ibd3] + sol[ibd3:irad1]
+        var_of_edge = np.argsort(self.bond_order)
+        return charges, rads[self.pos].tolist(), orders[var_of_edge].tolist()

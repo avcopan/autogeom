@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Changed
+- `rd.from_connectivity` (and so `rdkit_mol`, `smiles` and `inchi`) gives an sp atom (two double bonds or a triple) in a ring of up to 8 atoms a small cost, below every other penalty, so it only breaks ties: the phenyl radical `[c]1ccccc1` gets a Kekulé structure, never a cyclic allene, while cyclopentyne keeps its triple bond. The solver also runs with no MIP gap (HiGHS's default relative gap of 1e-4 was coarser than the electronegativity tie-breaks). Which of two tied structures comes out may differ from before.
 
 ## [0.0.9] - 2026-12-09
 ### Added
