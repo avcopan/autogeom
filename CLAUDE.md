@@ -2,7 +2,7 @@
 
 autogeom is a Python library for 3D molecular structures, centered on the Pydantic `Geometry` model (symbols, coordinates in Å, charge, and spin as the number of unpaired electrons).
 Read `CONTRIBUTING.md` for the workflow and the design rules (functions at the package root, private modules, the import layers, where conversions live).
-The user guide is in `user_guide/`, and `.claude/skills/` and `.claude/rules/` come from the copier template.
+The user guide is in `user_guide/`, and `.claude/skills/` comes from the copier template.
 
 ## Commands
 
